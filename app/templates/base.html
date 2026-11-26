@@ -52,18 +52,23 @@
                     <button class="btn btn-icon btn-outline-light nav-close" type="button" aria-label="Close navigation menu" title="Close navigation menu"><svg class="nav-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
                 </div>
                 <nav aria-label="Main navigation">
+                    <p class="nav-section-label">Library</p>
                     {{ nav_link('/', 'icon-dashboard' if user.role != 'member' else 'icon-home', 'Dashboard' if user.role != 'member' else 'Home', 'Home') }}
                     {{ nav_link('/books', 'icon-books', 'Books', 'Books') }}
                     {{ nav_link('/reservations', 'icon-reservations', 'Reservations', 'Reservations') }}
                     {% if user.role != 'member' %}
+                        <p class="nav-section-label">Manage</p>
                         {{ nav_link('/members', 'icon-members', 'Students', 'Students') }}
                         {{ nav_link('/circulation', 'icon-circulation', 'Issue / Return', 'Loans') }}
                         {{ nav_link('/fines', 'icon-fines', 'Fines', 'Fines') }}
                         {{ nav_link('/reports', 'icon-reports', 'Reports', 'Reports') }}
                     {% endif %}
                 </nav>
-                <div class="mt-xl-4 small account-links">
-                    <div class="account-identity"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg><span class="text-truncate">{{ user.name }} · {{ user.role|title }}</span></div>
+                <div class="small account-links">
+                    <div class="account-identity">
+                        <span class="account-avatar" aria-hidden="true">{{ (user.name.split()[0][0] ~ user.name.split()[-1][0])|upper }}</span>
+                        <span class="account-meta"><strong>{{ user.name }}</strong><span>{{ user.role|title }}</span></span>
+                    </div>
                     <form method="post" action="/logout" class="d-inline">
                         <button type="submit" class="btn btn-link sign-out" title="Sign out" data-loading-text="Signing out…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg>Sign out</button>
                     </form>
