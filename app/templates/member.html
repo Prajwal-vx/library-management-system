@@ -2,13 +2,15 @@
 {% block title %}My library{% endblock %}
 {% block description %}View your current library loans and outstanding fines.{% endblock %}
 {% block heading %}My library{% endblock %}
-{% block subheading %}Your active loans and outstanding fines.{% endblock %}
+{% block subheading %}Your active loans and fines, all in one place.{% endblock %}
 
 {% block content %}
 
+<div class="member-actions mb-3"><a class="btn btn-outline-primary" href="/books"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg>Browse & reserve books</a><a class="btn btn-outline-secondary" href="/reservations"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reservations"/></svg>My reservations & history</a></div>
+
 <div class="card panel mb-3">
     <div class="card-body">
-        <h2 class="h5">My borrowed books</h2>
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>My borrowed books</h2>
         <div class="table-responsive">
             <table class="table">
                 <thead>
@@ -23,8 +25,8 @@
                     {% for l in loans %}
                     <tr>
                         <td>{{ l.copy.title.title }}</td>
-                        <td>{{ l.copy.barcode }}</td>
-                        <td>{{ l.due_date }}</td>
+                        <td class="mono">{{ l.copy.barcode }}</td>
+                        <td class="nowrap">{{ l.due_date }}</td>
                         <td>
                             {% if l.due_date < today %}
                                 <span class="badge text-bg-danger">Overdue</span>
@@ -35,7 +37,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="4" class="text-secondary">No active loans.</td>
+                        <td colspan="4"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-inbox"/></svg><strong>No books on loan</strong><span>Browse the catalog and reserve a title to get started.</span></div></td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -46,23 +48,27 @@
 
 <div class="card panel">
     <div class="card-body">
-        <h2 class="h5">Fines</h2>
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-fines"/></svg>My fines</h2>
 
         {% for f in fines %}
-        <div class="member-fine d-flex justify-content-between align-items-center gap-3 border-bottom py-2">
-            <span>{{ f.reason|title }} · ${{ f.amount }} · Loan #{{ f.loan_id }} · {{ f.status|replace('_', ' ')|title }}</span>
+        <div class="member-fine d-flex justify-content-between align-items-center gap-3 border-bottom py-3">
+            <div class="min-w-0">
+                <div class="fw-semibold">{{ f.reason|replace('_', ' ')|title }}</div>
+                <div class="small text-secondary">Loan <span class="mono">#{{ f.loan_id }}</span> · {{ f.status|replace('_', ' ')|title }}</div>
+            </div>
+            <strong class="fine-amount nowrap">${{ '%.2f'|format(f.amount) }}</strong>
 
             {% if f.status == 'unpaid' %}
                 <form method="post" action="/fines/{{ f.id }}/request-payment">
-                    <button class="btn btn-sm btn-outline-primary">Request payment confirmation</button>
+                    <button class="btn btn-sm btn-outline-primary" type="submit" data-loading-text="Sending…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-check"/></svg>Request payment confirmation</button>
                 </form>
             {% endif %}
         </div>
         {% else %}
-        <p class="text-secondary mb-0">No outstanding fines.</p>
+        <div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-check"/></svg><strong>No outstanding fines</strong><span>Keep returning books on time to stay fine-free.</span></div>
         {% endfor %}
 
-        <small class="text-secondary d-block mt-2">A librarian confirms offline payments before the account is marked paid.</small>
+        <small class="text-secondary d-block mt-2">A librarian confirms offline payments before a fine is marked paid.</small>
     </div>
 </div>
 

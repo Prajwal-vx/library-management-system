@@ -2,23 +2,20 @@
 {% block title %}Books{% endblock %}
 {% block description %}Browse the library collection, check copy availability, and manage book locations.{% endblock %}
 {% block heading %}Books & copies{% endblock %}
-{% block subheading %}Find a title, check availability, and locate each copy.{% endblock %}
+{% block subheading %}Search the catalog, check live availability, and find where each copy is shelved.{% endblock %}
 
 {% block content %}
-
-{% if request.query_params.get('message') %}
-    <div class="alert alert-info">{{ request.query_params.get('message') }}</div>
-{% endif %}
 
 <div class="card panel mb-3">
     <div class="card-body d-flex flex-wrap gap-2 justify-content-between">
         <form class="d-flex gap-2 search">
-            <input class="form-control" aria-label="Search title, author, or ISBN" name="q" value="{{ q }}">
-            <button class="btn btn-primary">Search</button>
+            <label class="visually-hidden" for="book-search">Search books by title, author, or ISBN</label>
+            <input id="book-search" class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search by title, author, or ISBN">
+            <button class="btn btn-primary" type="submit"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg>Search</button>
         </form>
 
         {% if user.role != 'member' %}
-            <button class="btn btn-outline-primary" data-bs-toggle="collapse" data-bs-target="#addTitle">＋ Add title</button>
+            <button class="btn btn-outline-primary" type="button" data-bs-toggle="collapse" data-bs-target="#addTitle" aria-controls="addTitle" aria-expanded="false" title="Add a new title"><svg class="nav-icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add title</button>
         {% endif %}
     </div>
 
@@ -26,19 +23,23 @@
         <div class="collapse" id="addTitle">
             <form class="card-body border-top row g-2" method="post" action="/books/create">
                 <div class="col-md-4">
-                    <input class="form-control" aria-label="Title" name="title" required>
+                    <label class="form-label" for="new-title">Title</label>
+                    <input id="new-title" class="form-control" name="title" autocomplete="off" required>
                 </div>
                 <div class="col-md-3">
-                    <input class="form-control" aria-label="Author" name="author" required>
+                    <label class="form-label" for="new-author">Author</label>
+                    <input id="new-author" class="form-control" name="author" required>
                 </div>
                 <div class="col-md-2">
-                    <input class="form-control" aria-label="ISBN" name="isbn">
+                    <label class="form-label" for="new-isbn">ISBN</label>
+                    <input id="new-isbn" class="form-control" name="isbn" inputmode="numeric">
                 </div>
                 <div class="col-md-2">
-                    <input class="form-control" aria-label="Category" name="category">
+                    <label class="form-label" for="new-category">Category</label>
+                    <input id="new-category" class="form-control" name="category">
                 </div>
-                <div class="col-md-1">
-                    <button class="btn btn-primary">Save</button>
+                <div class="col-md-1 d-flex align-items-end">
+                    <button class="btn btn-primary w-100" type="submit" data-loading-text="Saving…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-check"/></svg>Save title</button>
                 </div>
             </form>
         </div>
@@ -66,17 +67,17 @@
                         {% if user.role == 'member' %}
                             <form method="post" action="/reservations/create" class="mt-1">
                                 <input type="hidden" name="title_id" value="{{ t.id }}">
-                                <button class="btn btn-sm btn-outline-primary">Reserve / hold</button>
+                                <button class="btn btn-sm btn-outline-primary" type="submit" title="Reserve this title" data-loading-text="Reserving…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reservations"/></svg>Reserve</button>
                             </form>
                         {% endif %}
                     </td>
 
                     <td>
                         {{ t.author }}
-                        <div class="small text-secondary">{{ t.isbn or 'ISBN not recorded' }}</div>
+                        <div class="small text-secondary mono">{{ t.isbn or 'ISBN not recorded' }}</div>
                     </td>
 
-                    <td>{{ t.category }}</td>
+                    <td>{{ t.category or 'Uncategorized' }}</td>
 
                     <td>
                         <span class="badge {{ 'text-bg-success' if counts[t.id] > 0 else 'text-bg-secondary' }}">
@@ -93,34 +94,36 @@
 
                         {% if user.role != 'member' %}
                             <form method="post" action="/titles/{{ t.id }}/outdated" class="d-inline">
-                                <button class="btn btn-link btn-sm">{{ 'Clear' if t.is_outdated_flag else 'Flag' }}</button>
+                                <button class="btn btn-link btn-sm" type="submit" title="{{ 'Clear review flag' if t.is_outdated_flag else 'Flag for collection review' }}" data-loading-text="Updating…">{{ 'Clear' if t.is_outdated_flag else 'Flag' }}</button>
                             </form>
                         {% endif %}
                     </td>
 
                     <td>
                         {% for c in copies_by_title[t.id] %}
-                            <div class="small">{{ c.barcode }} · {{ c.shelf.shelf_code if c.shelf else 'No shelf' }} · {{ c.status }}</div>
+                            <div class="small"><span class="mono">{{ c.barcode }}</span> · {{ c.shelf.shelf_code if c.shelf else 'No shelf assigned' }} · {{ c.status|title }}</div>
                         {% endfor %}
 
                         {% if user.role != 'member' %}
-                            <form class="d-flex gap-1 mt-1" method="post" action="/copies/create">
+                            <form class="d-flex gap-1 mt-1" method="post" action="/copies/create" aria-label="Add a copy of {{ t.title }}">
                                 <input type="hidden" name="title_id" value="{{ t.id }}">
-                                <input class="form-control form-control-sm" aria-label="New barcode" name="barcode" required>
-                                <select class="form-select form-select-sm" name="shelf_id">
+                                <label class="visually-hidden" for="barcode-{{ t.id }}">New copy barcode</label>
+                                <input id="barcode-{{ t.id }}" class="form-control form-control-sm" name="barcode" placeholder="Barcode" required>
+                                <label class="visually-hidden" for="shelf-{{ t.id }}">Shelf location</label>
+                                <select id="shelf-{{ t.id }}" class="form-select form-select-sm" name="shelf_id">
                                     <option value="">Shelf</option>
                                     {% for s in shelves %}
                                         <option value="{{ s.id }}">{{ s.shelf_code }}</option>
                                     {% endfor %}
                                 </select>
-                                <button class="btn btn-sm btn-outline-primary">Add</button>
+                                <button class="btn btn-sm btn-outline-primary" type="submit" aria-label="Add a copy of {{ t.title }}" title="Add copy" data-loading-text="Adding…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add</button>
                             </form>
                         {% endif %}
                     </td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6" class="text-center py-5 text-secondary">No matching titles.</td>
+                    <td colspan="6"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg><strong>No matching titles</strong><span>Try a different title, author, or ISBN.</span></div></td>
                 </tr>
                 {% endfor %}
             </tbody>

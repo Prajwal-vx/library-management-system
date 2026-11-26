@@ -1,2 +1,25 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="The request could not be completed."><title>{{ status_code }} · WCBT Library</title><link rel="icon" type="image/svg+xml" href="/static/favicon.svg"><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="/static/style.css" rel="stylesheet"></head><body><main class="error-page"><a class="brand text-decoration-none" href="/"><span class="brand-logo-frame"><img class="brand-logo" src="/static/wcbt-logo.png" alt="WCBT · Learn, Innovate, Lead"></span></a><p class="eyebrow mt-5">{{ status_code }} · Request could not be completed</p><h1>Something needs your attention.</h1><p class="text-secondary">{{ message }}</p><a class="btn btn-primary mt-3" href="/login">Return to sign in</a></main></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="The request could not be completed.">
+    <meta name="theme-color" content="#792b43">
+    <title>{{ status_code }} · WCBT Library</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/style.css" rel="stylesheet">
+</head>
+<body>
+    <main class="error-page">
+        <a class="brand mb-4 text-decoration-none" href="/" aria-label="WCBT Library home" title="Go to home"><span class="brand-logo-frame"><img class="brand-logo" src="/static/wcbt-logo-mark.png" alt=""></span><span class="brand-name">WCBT <small>Library Desk</small></span></a>
+        <p class="eyebrow">{{ status_code }} · Request could not be completed</p>
+        <h1 class="h2">Something needs your attention.</h1>
+        <p class="text-secondary">{{ message }}</p>
+        <a class="btn btn-primary mt-3" href="/login" title="Return to sign in"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg>Return to sign in</a>
+    </main>
+</body>
+</html>

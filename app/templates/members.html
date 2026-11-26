@@ -2,40 +2,42 @@
 {% block title %}Students{% endblock %}
 {% block description %}Manage library memberships, member contact details, and borrowing limits.{% endblock %}
 {% block heading %}Students & members{% endblock %}
-{% block subheading %}Manage membership status and borrowing limits.{% endblock %}
+{% block subheading %}Register students, review contact details, and check borrowing limits and active loans.{% endblock %}
 
 {% block content %}
 
 <div class="card panel mb-3">
     <div class="card-body">
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-plus"/></svg>Register a student</h2>
+        <p class="hint mb-3">Use a temporary password of at least 12 characters and share it with the student securely.</p>
         <form method="post" action="/members/create" class="row g-2 align-items-end">
-            <div class="col-lg-2">
-                <label class="form-label">Full name</label>
-                <input class="form-control" name="name" required>
+            <div class="col-xl-2">
+                <label class="form-label" for="member-name">Full name</label>
+                <input id="member-name" class="form-control" name="name" autocomplete="name" required>
             </div>
 
-            <div class="col-lg-3">
-                <label class="form-label">Email</label>
-                <input class="form-control" name="email" type="email" required>
+            <div class="col-xl-3">
+                <label class="form-label" for="member-email">Email</label>
+                <input id="member-email" class="form-control" name="email" type="email" autocomplete="email" required>
             </div>
 
-            <div class="col-lg-2">
-                <label class="form-label">Member ID</label>
-                <input class="form-control" name="member_code" required>
+            <div class="col-xl-2">
+                <label class="form-label" for="member-code">Member ID</label>
+                <input id="member-code" class="form-control" name="member_code" required>
             </div>
 
-            <div class="col-lg-2">
-                <label class="form-label">Temp password</label>
-                <input class="form-control" name="password" type="password" minlength="12" required>
+            <div class="col-xl-2">
+                <label class="form-label" for="member-password">Temporary password</label>
+                <input id="member-password" class="form-control" name="password" type="password" minlength="12" autocomplete="new-password" required>
             </div>
 
-            <div class="col-lg-2">
-                <label class="form-label">Borrow limit</label>
-                <input class="form-control" name="borrow_limit" type="number" value="5" min="1" max="50">
+            <div class="col-xl-2">
+                <label class="form-label" for="borrow-limit">Borrow limit</label>
+                <input id="borrow-limit" class="form-control" name="borrow_limit" type="number" value="5" min="1" max="50">
             </div>
 
-            <div class="col-lg-1">
-                <button class="btn btn-primary">Add</button>
+            <div class="col-xl-1 d-grid">
+                <button class="btn btn-primary" type="submit" data-loading-text="Adding…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add member</button>
             </div>
         </form>
     </div>
@@ -57,16 +59,16 @@
             <tbody>
                 {% for m in members %}
                 <tr>
-                    <td>{{ m.member_code }}</td>
-                    <td>{{ m.user.name }}</td>
-                    <td><a href="mailto:{{ m.user.email }}">{{ m.user.email }}</a></td>
-                    <td>{{ m.borrow_limit }}</td>
-                    <td><span class="badge text-bg-success">{{ m.membership_status }}</span></td>
-                    <td>{{ loan_counts[m.id] }}</td>
+                    <td data-label="Member ID" class="mono">{{ m.member_code }}</td>
+                    <td data-label="Name">{{ m.user.name }}</td>
+                    <td data-label="Email"><a href="mailto:{{ m.user.email }}">{{ m.user.email }}</a></td>
+                    <td data-label="Limit">{{ m.borrow_limit }}</td>
+                    <td data-label="Status"><span class="badge {{ 'text-bg-success' if m.membership_status == 'active' else 'text-bg-secondary' }}">{{ m.membership_status|title }}</span></td>
+                    <td data-label="Active loans">{{ loan_counts[m.id] }}</td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6" class="text-center py-4">No members registered.</td>
+                    <td colspan="6"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-members"/></svg><strong>No students yet</strong><span>Register a student using the form above to get started.</span></div></td>
                 </tr>
                 {% endfor %}
             </tbody>

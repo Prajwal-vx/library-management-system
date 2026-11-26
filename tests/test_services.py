@@ -5,9 +5,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import Base
 from app.models import User, Member, Title, Copy, Loan, Reservation
-from app.services import calculate_fine, issue_copy, return_loan, renew_loan, RuleViolation
+from app.services import calculate_fine, issue_copy, return_loan, renew_loan, reserve_title, RuleViolation
 from app.security import (create_token, current_user, revoke_token,
-                          consume_login_attempt, clear_login_attempts)
+                          consume_login_attempt, clear_login_attempts, find_user_by_identifier,
+                          hash_password, verify_password)
 from fastapi import HTTPException
 from app.schemas.api import MemberIn
 from app.routes.api import create_member
@@ -75,6 +76,19 @@ def test_ready_reservation_can_be_checked_out_by_hold_member(db):
     assert copy.status=="issued"
     assert hold.status=="fulfilled"
 
+def test_reservation_assigns_an_available_copy(db):
+    session,_,member,copy=db
+    hold=reserve_title(session,member,copy.title);session.commit()
+    assert hold.status=="ready"
+    assert hold.ready_copy_id==copy.id
+    assert copy.status=="reserved"
+
+def test_member_cannot_create_duplicate_active_reservations(db):
+    session,_,member,copy=db
+    reserve_title(session,member,copy.title);session.commit()
+    with pytest.raises(RuleViolation,match="active reservation"):
+        reserve_title(session,member,copy.title)
+
 def test_logged_out_bearer_token_is_rejected(db):
     session,actor,member,copy=db
     token=create_token(actor)
@@ -92,6 +106,17 @@ def test_sign_in_attempts_are_limited_and_reset_after_success():
     assert consume_login_attempt(key) is not None
     clear_login_attempts(key)
     assert consume_login_attempt(key) is None
+
+def test_member_id_and_email_identify_same_user(db):
+    session,_,member,_=db
+    assert find_user_by_identifier(session,"M1").id==member.user_id
+    assert find_user_by_identifier(session,"m@test").id==member.user_id
+
+def test_new_password_hashes_use_bcrypt_and_verify():
+    encoded=hash_password("a-long-enough-password")
+    assert encoded.startswith("$2b$")
+    assert verify_password("a-long-enough-password",encoded)
+    assert not verify_password("wrong-password",encoded)
 
 def test_duplicate_member_returns_conflict(db):
     session,actor,_,_=db

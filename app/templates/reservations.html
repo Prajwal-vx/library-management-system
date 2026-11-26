@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Reservations{% endblock %}
+{% block description %}View reservation status and history.{% endblock %}
+{% block heading %}{{ 'My reservations' if user.role == 'member' else 'Reservations' }}{% endblock %}
+{% block subheading %}Follow every hold from request through pickup, fulfillment, or cancellation.{% endblock %}
+{% block content %}
+<div class="card panel">
+    <div class="table-responsive">
+        <table class="table mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Book</th>
+                    {% if user.role != 'member' %}<th scope="col">Member</th>{% endif %}
+                    <th scope="col">Requested</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Copy</th>
+                    <th scope="col"><span class="visually-hidden">Action</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for hold, title, member, copy in reservations %}
+                <tr>
+                    <td data-label="Book" class="fw-semibold">{{ title.title }}<div class="small text-secondary">{{ title.author }}</div></td>
+                    {% if user.role != 'member' %}<td data-label="Member">{{ member.member_code }} · {{ member.user.name }}</td>{% endif %}
+                    <td data-label="Requested">{{ hold.reserved_at.strftime('%b %d, %Y') }}</td>
+                    <td data-label="Status"><span class="badge {{ 'text-bg-success' if hold.status == 'ready' else 'text-bg-secondary' if hold.status in ['cancelled', 'fulfilled'] else 'text-bg-warning' }}">{{ hold.status|title }}</span></td>
+                    <td data-label="Copy">{% if copy %}<span class="mono">{{ copy.barcode }}</span>{% else %}<span class="text-secondary">Not assigned</span>{% endif %}</td>
+                    <td data-label="Action">
+                        {% if hold.status in ['pending', 'ready'] %}
+                        <form method="post" action="/reservations/{{ hold.id }}/cancel">
+                            <button class="btn btn-sm btn-outline-secondary" type="submit" title="Cancel reservation" data-loading-text="Cancelling…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-close"/></svg>Cancel</button>
+                        </form>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="{{ 6 if user.role != 'member' else 5 }}"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reservations"/></svg><strong>No reservations yet</strong><span><a href="/books">Browse the catalog</a> to place a hold on a title.</span></div></td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

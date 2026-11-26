@@ -2,17 +2,18 @@
 {% block title %}Issue & return{% endblock %}
 {% block description %}Issue, renew, and return library books and manage active loans.{% endblock %}
 {% block heading %}Issue & return{% endblock %}
-{% block subheading %}Scan a copy barcode to issue it, or process an active loan below.{% endblock %}
+{% block subheading %}Choose a member and scan a copy barcode to issue it, then manage active loans below.{% endblock %}
 
 {% block content %}
 
 <div class="card panel mb-4">
     <div class="card-body">
-        <h2 class="h5">Issue a book</h2>
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-circulation"/></svg>Issue a book</h2>
+        <p class="hint mb-3">Select the member first, then scan or type the barcode printed on the copy.</p>
         <form method="post" action="/circulation/issue" class="row g-2 align-items-end">
             <div class="col-md-5">
-                <label class="form-label">Member</label>
-                <select name="member_id" class="form-select" required>
+                <label class="form-label" for="issue-member">Member</label>
+                <select id="issue-member" name="member_id" class="form-select" required>
                     <option value="">Select member</option>
                     {% for m in members %}
                         <option value="{{ m.id }}">{{ m.member_code }} · {{ m.user.name }}</option>
@@ -21,12 +22,12 @@
             </div>
 
             <div class="col-md-5">
-                <label class="form-label">Copy barcode</label>
-                <input aria-label="Copy barcode" name="barcode" class="form-control" required autofocus>
+                <label class="form-label" for="copy-barcode">Copy barcode</label>
+                <input id="copy-barcode" name="barcode" class="form-control" autocomplete="off" required autofocus>
             </div>
 
             <div class="col-md-2">
-                <button class="btn btn-primary w-100">Issue copy</button>
+                <button class="btn btn-primary w-100" type="submit" data-loading-text="Issuing…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-circulation"/></svg>Issue copy</button>
             </div>
         </form>
     </div>
@@ -34,7 +35,7 @@
 
 <div class="card panel">
     <div class="card-body">
-        <h2 class="h5">Active loans</h2>
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>Active loans</h2>
         <div class="table-responsive">
             <table class="table">
                 <thead>
@@ -51,12 +52,12 @@
                     <tr>
                         <td>
                             {{ l.copy.title.title }}
-                            <div class="small text-secondary">{{ l.copy.barcode }}</div>
+                            <div class="small text-secondary mono">{{ l.copy.barcode }}</div>
                         </td>
 
-                        <td>{{ l.member.member_code }} · {{ l.member.user.name }}</td>
+                        <td><span class="mono">{{ l.member.member_code }}</span> · {{ l.member.user.name }}</td>
 
-                        <td>{{ l.due_date }}</td>
+                        <td class="nowrap">{{ l.due_date }}</td>
 
                         <td>
                             {% if l.due_date < today %}
@@ -67,25 +68,25 @@
                         </td>
 
                         <td>
-                            <div class="d-flex gap-2">
+                            <div class="loan-actions d-flex flex-wrap gap-2">
                                 <form method="post" action="/circulation/{{ l.id }}/return">
-                                    <select name="condition" class="form-select form-select-sm">
+                                    <select name="condition" class="form-select form-select-sm" aria-label="Copy condition on return">
                                         <option value="ok">Good</option>
                                         <option value="damaged">Damaged</option>
                                         <option value="lost">Lost</option>
                                     </select>
-                                    <button class="btn btn-sm btn-primary">Return</button>
+                                    <button class="btn btn-sm btn-primary" type="submit" data-loading-text="Returning…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-check"/></svg>Return</button>
                                 </form>
 
                                 <form method="post" action="/circulation/{{ l.id }}/renew">
-                                    <button class="btn btn-sm btn-outline-primary">Renew</button>
+                                    <button class="btn btn-sm btn-outline-primary" type="submit" title="Renew this loan" data-loading-text="Renewing…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-rotate"/></svg>Renew</button>
                                 </form>
                             </div>
                         </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="5" class="text-center text-secondary py-4">No active loans.</td>
+                        <td colspan="5"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-inbox"/></svg><strong>No active loans</strong><span>Issue a copy above to start tracking a loan here.</span></div></td>
                     </tr>
                     {% endfor %}
                 </tbody>

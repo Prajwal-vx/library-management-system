@@ -4,10 +4,11 @@ from collections import OrderedDict, deque
 from threading import Lock
 from time import monotonic
 import jwt
+import bcrypt
 from pwdlib import PasswordHash
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import delete
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
@@ -48,12 +49,27 @@ def hash_password(password: str) -> str:
         raise ValueError("Password must be at least 12 characters")
     if len(password) > 128:
         raise ValueError("Password must be no more than 128 characters")
-    return passwords.hash(password)
+    if len(password.encode("utf-8")) > 72:
+        raise ValueError("Password must be no more than 72 UTF-8 bytes for bcrypt")
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=12)).decode("ascii")
 
 def verify_password(password: str, encoded: str) -> bool:
-    if len(password) > 128:
+    if len(password) > 128 or len(password.encode("utf-8")) > 72:
         return False
+    if encoded.startswith(("$2a$", "$2b$", "$2y$")):
+        try:
+            return bcrypt.checkpw(password.encode("utf-8"), encoded.encode("ascii"))
+        except ValueError:
+            return False
     return passwords.verify(password, encoded)
+
+def find_user_by_identifier(db: Session, identifier: str) -> User | None:
+    """Accept a member's library ID while retaining email sign-in for staff and older clients."""
+    from app.models import Member
+    value = identifier.strip()
+    return db.scalar(select(User).outerjoin(Member, Member.user_id == User.id).where(
+        or_(User.email == value.lower(), Member.member_code == value)
+    ))
 
 def create_token(user: User) -> str:
     now = datetime.now(timezone.utc)

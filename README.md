@@ -2,6 +2,8 @@
 
 A server-rendered library desk built with FastAPI, Jinja2, SQLAlchemy, and SQLite. The application uses a modular route structure, service-layer circulation rules, and environment-backed settings.
 
+The repository also contains a separate Learning Management System in `lms/`. It has its own README, database, and upload folder; follow those instructions to run it. The library setup and database commands below apply only to the library application.
+
 ## Run locally
 
 Windows PowerShell:
@@ -9,7 +11,7 @@ Windows PowerShell:
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\setup.ps1
-.\.venv\Scripts\uvicorn.exe app.main:app --reload
+ .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 macOS/Linux:
@@ -17,10 +19,14 @@ macOS/Linux:
 ```sh
 sh scripts/setup.sh
 . .venv/bin/activate
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 Open <http://127.0.0.1:8000>. Interactive API documentation is available at `/docs` and `/redoc`.
+
+Members can sign in with their library ID (the `member_code` on their account) or email. Librarian and administrator accounts use email. New passwords are hashed with bcrypt; existing Argon2 hashes remain verifiable so current accounts continue to work. Bcrypt accepts at most 72 UTF-8 bytes, which the account creation flow enforces.
+
+There is no self-service password reset page. A local administrator can reset an account from the project folder with `.\.venv\Scripts\python.exe scripts\reset_password.py`; the tool prompts for the account email/member ID, confirms the target, and asks for the new password twice without displaying it.
 
 ## Project layout
 
@@ -33,8 +39,37 @@ Open <http://127.0.0.1:8000>. Interactive API documentation is available at `/do
 - `app/models.py`, `app/database.py`, and `app/config.py` define persistence, sessions, and environment settings.
 - `app/templates/` contains Jinja pages; `app/static/` contains the stylesheet, menu behavior, and favicon.
 - `migrations/`, `scripts/`, and `tests/` hold schema changes, setup helpers, and service checks.
+- `lms/` is an independent LMS application and does not share the library database.
 
 The `/api` prefix is kept as the stable API boundary. New endpoint groups can be added as separate `APIRouter` modules and included in `app/main.py`. Business state is persisted through SQLAlchemy transactions; browser authentication uses signed, revocable `HttpOnly; Secure; SameSite=Lax` cookies. Serve the app over HTTPS so browsers send the session cookie. The token endpoint sets the cookie and does not return the token in its JSON body. API clients may authenticate with bearer tokens. Circulation policy belongs in `app/services.py`, so UI handlers remain adapters rather than a second source of policy.
+
+## Database operations
+
+Alembic migrations are the only supported way to create or change the schema. Application startup does not create or modify tables. A missing or outdated schema should be fixed by applying migrations before starting the web server.
+
+Windows PowerShell, from the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe scripts\backup_database.py
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+For a schema change, update the SQLAlchemy models, generate a revision, review the generated operations, then back up and apply it:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "describe the change"
+.\.venv\Scripts\python.exe scripts\backup_database.py
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+The backup utility supports file-based SQLite databases. It checks the source, takes a consistent snapshot while SQLite is open, verifies the backup, and refuses to overwrite an existing file. Backups are written to the ignored `backups/` directory by default. Copy backups to a separate protected storage location as part of an operational schedule; a backup on the same disk is not disaster recovery. For PostgreSQL deployments, use scheduled `pg_dump` backups and periodically test restoring them to a separate database.
+
+To restore a SQLite backup, stop the server first, make a separate copy of the current database file, then replace the file named by `DATABASE_URL` with the verified backup. Start the server and check `/health`; keep the pre-restore copy until the restored data is confirmed. The health endpoint checks connectivity and verifies that the database is at the latest migration revision without exposing connection details.
+
+## Production deployment
+
+The included SQLite configuration is for local use. For a multi-user production deployment, configure a protected PostgreSQL URL and secret in the service environment, use private durable storage for softcopies, run `python -m alembic upgrade head` as a release step, and serve the app behind an HTTPS reverse proxy. Keep the service working directory at the project root because templates, static assets, and Alembic configuration use project-relative paths. Do not run the sample seeder in production. Configure monitored backups and verify a restore before relying on them. This repository does not include a hosting-specific deployment manifest.
 
 ## Configuration
 
@@ -52,6 +87,8 @@ Copy `.env.example` to `.env`; setup scripts do this automatically. Keep secrets
 
 Never commit `.env`, database files, or uploaded books.
 
+The configured loan period and fine rate/cap are deployment defaults, not confirmed library policy. Set them only to values approved by the library. The stated search target (under 2 seconds) and 99.5% semester-hour availability target have not been load-tested or operationally measured; production acceptance requires an agreed peak-load profile and monitored hosting.
+
 ## Initial accounts
 
 The seed script creates no accounts with default passwords. Set unique `SEED_ADMIN_PASSWORD`, `SEED_LIBRARIAN_PASSWORD`, and `SEED_MEMBER_PASSWORD` values before seeding accounts. Leave them unset to seed catalogue data without changing account credentials.
@@ -62,5 +99,8 @@ The desk supports catalogue search, copy management, membership, issue/return/re
 
 Request and response schemas are documented by FastAPI in `/docs`. SQLite is the local default; SQLAlchemy allows a PostgreSQL URL to be supplied for a later multi-user deployment.
 
-admin@library.local
-admin1234567
+Requirement discovery activities (interviews, observation, surveys, and legacy-system study) have not been conducted in this workspace. Reservation expiry, borrowing limits, and fine rules should be confirmed with library stakeholders before production use.
+
+
+cd "D:\Progress\library management system"
+.\.venv\Scripts\python.exe scripts\reset_password.py

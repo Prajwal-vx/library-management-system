@@ -1,5 +1,7 @@
 from pathlib import Path
 from urllib.parse import urlsplit
+from alembic.config import Config as AlembicConfig
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -7,11 +9,14 @@ from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.config import settings
-from app.database import Base, engine
+from app.database import engine
 from app.routes import api, web
 from app.routes.common import templates
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
-Base.metadata.create_all(bind=engine)
+_alembic_config = AlembicConfig(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+_schema_head = ScriptDirectory.from_config(_alembic_config).get_current_head()
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 app = FastAPI(title="Library Management System", version="1.0.0", description="Library catalogue, membership, and circulation API.")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -46,7 +51,15 @@ async def protect_cookie_mutations(request: Request, call_next):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+            revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one_or_none()
+        if revision != _schema_head:
+            return JSONResponse({"status": "unavailable", "detail": "Database schema is missing or behind the application. Apply migrations before serving traffic."}, status_code=503)
+        return {"status": "ok", "database": "connected", "schema_revision": revision}
+    except SQLAlchemyError:
+        return JSONResponse({"status": "unavailable", "detail": "Database is unavailable or migrations are missing."}, status_code=503)
 
 @app.exception_handler(404)
 async def not_found(request: Request, exc):

@@ -1,10 +1,9 @@
 import os
 from sqlalchemy import select
-from app.database import Base, engine, SessionLocal
+from app.database import SessionLocal
 from app.models import User, Member, Shelf, Title, Copy
 from app.security import hash_password
 
-Base.metadata.create_all(engine)
 db=SessionLocal()
 try:
     passwords = {

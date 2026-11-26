@@ -8,6 +8,6 @@ if ($config.Contains('replace-this-with-a-long-random-secret')) {
   $config = $config.Replace('replace-this-with-a-long-random-secret', $secret.Trim())
   Set-Content -NoNewline -Path .env -Value $config
 }
-& .\.venv\Scripts\alembic.exe upgrade head
+& .\.venv\Scripts\python.exe -m alembic upgrade head
 & .\.venv\Scripts\python.exe scripts/seed.py
-Write-Host "Ready. Run: .\.venv\Scripts\uvicorn.exe app.main:app --reload"
+Write-Host "Ready. Run: .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload"

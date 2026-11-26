@@ -2,8 +2,8 @@ from datetime import date, timedelta
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.models import (Copy, Fine, Loan, Member, Notification, Reservation, User,
-                        LossDamageLog)
+from app.models import (Copy, Fine, Loan, Member, Notification, Reservation, Title,
+                        User, LossDamageLog)
 
 class RuleViolation(Exception): pass
 
@@ -11,6 +11,34 @@ def calculate_fine(due_date: date, returned_on: date, rate: float | None = None,
     days = max(0, (returned_on - due_date).days)
     return round(min(days * (settings.fine_rate_per_day if rate is None else rate),
                      settings.fine_cap if cap is None else cap), 2)
+
+def reserve_title(db: Session, member: Member, title: Title) -> Reservation:
+    """Create a member's reservation and assign an available copy atomically."""
+    if member.membership_status != "active":
+        raise RuleViolation("Membership is not active")
+    existing = db.scalar(select(Reservation.id).where(
+        Reservation.title_id == title.id,
+        Reservation.member_id == member.id,
+        Reservation.status.in_(["pending", "ready"]),
+    ))
+    if existing:
+        raise RuleViolation("You already have an active reservation")
+    hold = Reservation(title_id=title.id, member_id=member.id)
+    db.add(hold)
+    db.flush()
+    available = db.scalar(select(Copy).where(
+        Copy.title_id == title.id, Copy.status == "available"
+    ).order_by(Copy.id).with_for_update())
+    if available:
+        hold.status = "ready"
+        hold.ready_copy_id = available.id
+        available.status = "reserved"
+        db.add(Notification(
+            member_id=member.id,
+            type="reservation_ready",
+            message=f"A copy of '{title.title}' is ready for pickup. Barcode: {available.barcode}.",
+        ))
+    return hold
 
 def issue_copy(db: Session, member: Member, copy: Copy, actor: User, today: date | None = None) -> Loan:
     today = today or date.today()

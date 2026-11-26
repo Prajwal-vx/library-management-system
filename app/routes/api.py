@@ -9,19 +9,20 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import settings
 from app.database import get_db
 from app.models import (Copy, Fine, Loan, Member, Notification, Reservation, Softcopy, Title, User)
-from app.security import current_user, roles, verify_password, create_token, hash_password, consume_login_attempt, clear_login_attempts
-from app.services import RuleViolation, issue_copy, return_loan, renew_loan
+from app.security import current_user, roles, verify_password, create_token, hash_password, consume_login_attempt, clear_login_attempts, find_user_by_identifier
+from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title
 from app.schemas.api import TitleIn, CopyIn, MemberIn, CirculationIn, ReturnIn
 
 router = APIRouter()
 
 @router.post("/api/auth/token")
-def login(request: Request, email: str = Form(max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):
-    client_key = f"{request.client.host if request.client else 'unknown'}:{email.lower().strip()}"
+def login(request: Request, email: str | None = Form(None, max_length=255), identifier: str | None = Form(None, max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):
+    identity = (identifier or email or "").strip()
+    client_key = f"{request.client.host if request.client else 'unknown'}:{identity.lower()}"
     retry_after = consume_login_attempt(client_key)
     if retry_after:
         raise HTTPException(429, "Too many sign-in attempts; try again later", headers={"Retry-After": str(retry_after)})
-    user = db.scalar(select(User).where(User.email == email.lower().strip()))
+    user = find_user_by_identifier(db, identity)
     if not user or user.status != "active" or not verify_password(password, user.password_hash):
         raise HTTPException(401, "Incorrect email or password")
     clear_login_attempts(client_key)
@@ -114,14 +115,11 @@ def reserve(title_id:int,user:User=Depends(current_user),db:Session=Depends(get_
     member=user.member
     if user.role!="member" or not member or member.membership_status!="active":raise HTTPException(403,"Active member account required")
     if not db.get(Title,title_id):raise HTTPException(404,"Title not found")
-    existing=db.scalar(select(Reservation).where(Reservation.title_id==title_id,Reservation.member_id==member.id,Reservation.status.in_(["pending","ready"])))
-    if existing:raise HTTPException(409,"You already have an active reservation")
-    r=Reservation(title_id=title_id,member_id=member.id);db.add(r);db.flush()
-    available=db.scalar(select(Copy).where(Copy.title_id==title_id,Copy.status=="available").order_by(Copy.id).with_for_update())
-    if available:
-        r.status="ready";r.ready_copy_id=available.id;available.status="reserved"
-        db.add(Notification(member_id=member.id,type="reservation_ready",message=f"A copy is ready for pickup. Barcode: {available.barcode}."))
-    db.commit();return {"reservation_id":r.id,"status":r.status}
+    try:
+        r=reserve_title(db,member,db.get(Title,title_id));db.commit()
+    except RuleViolation as e:
+        db.rollback();raise HTTPException(409,str(e))
+    return {"reservation_id":r.id,"status":r.status}
 
 @router.post("/api/loans/{loan_id}/renew")
 def member_renew(loan_id:int,user:User=Depends(current_user),db:Session=Depends(get_db)):

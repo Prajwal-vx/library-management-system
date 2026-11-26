@@ -2,16 +2,16 @@
 {% block title %}Dashboard{% endblock %}
 {% block description %}View current library collection, member, circulation, and overdue activity.{% endblock %}
 {% block heading %}Good day, {{ user.name.split(' ')[0] }}{% endblock %}
-{% block subheading %}Here's what's happening across your library.{% endblock %}
+{% block subheading %}A live snapshot of your collection, students, and circulation.{% endblock %}
 
 {% block content %}
 
 <div class="row g-3 mb-4">
-    {% for label, val in [('Titles', cards.titles), ('Physical copies', cards.copies), ('Issued books', cards.issued), ('Active students', cards.members), ('Overdue books', cards.overdue)] %}
+    {% for label, val, icon, alert in [('Titles', cards.titles, 'icon-books', false), ('Physical copies', cards.copies, 'icon-inbox', false), ('Issued books', cards.issued, 'icon-circulation', false), ('Active students', cards.members, 'icon-members', false), ('Overdue books', cards.overdue, 'icon-fines', cards.overdue > 0)] %}
     <div class="col-6 col-xl">
-        <div class="card stat h-100">
+        <div class="card stat h-100{{ ' is-alert' if alert else '' }}">
             <div class="card-body">
-                <div class="label">{{ label }}</div>
+                <div class="label"><svg class="nav-icon" aria-hidden="true"><use href="#{{ icon }}"/></svg>{{ label }}</div>
                 <div class="num">{{ val }}</div>
             </div>
         </div>
@@ -23,7 +23,7 @@
     <div class="col-lg-8">
         <div class="card panel">
             <div class="card-body">
-                <h2 class="h5 mb-3">Recent transactions</h2>
+                <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-circulation"/></svg>Recent transactions</h2>
                 <div class="table-responsive">
                     <table class="table">
                         <thead>
@@ -39,7 +39,7 @@
                             <tr>
                                 <td>
                                     {{ l.copy.title.title }}
-                                    <div class="small text-secondary">{{ l.copy.barcode }}</div>
+                                    <div class="small text-secondary mono">{{ l.copy.barcode }}</div>
                                 </td>
                                 <td>{{ l.member.user.name }}</td>
                                 <td>
@@ -51,7 +51,7 @@
                             </tr>
                             {% else %}
                             <tr>
-                                <td colspan="4" class="text-center text-secondary py-4">No circulation activity yet.</td>
+                                <td colspan="4"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-inbox"/></svg><strong>No transactions yet</strong><span>Issued and returned books will show up here.</span></div></td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -64,7 +64,7 @@
     <div class="col-lg-4">
         <div class="card panel">
             <div class="card-body">
-                <h2 class="h5 mb-3">Most borrowed</h2>
+                <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reports"/></svg>Most borrowed</h2>
 
                 {% for title, n in top %}
                 <div class="d-flex justify-content-between py-2 border-bottom">
@@ -72,10 +72,10 @@
                     <span class="badge text-bg-light">{{ n }}</span>
                 </div>
                 {% else %}
-                <p class="text-secondary">Borrowing activity will appear here.</p>
+                <div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg><strong>Nothing borrowed yet</strong><span>Popular titles will appear here once books are issued.</span></div>
                 {% endfor %}
 
-                {% if user.role != 'member' %}<a class="btn btn-outline-primary btn-sm mt-3" href="/reports">View reports</a>{% endif %}
+                {% if user.role != 'member' %}<a class="btn btn-outline-primary btn-sm mt-3" href="/reports"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reports"/></svg>View reports</a>{% endif %}
             </div>
         </div>
     </div>

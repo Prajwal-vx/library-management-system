@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import settings
 from app.database import get_db
 from app.models import (Copy, Fine, Loan, LossDamageLog, Member, Notification, Reservation, Shelf, Title, User)
-from app.security import hash_password, verify_password, create_token, revoke_token, consume_login_attempt, clear_login_attempts
-from app.services import RuleViolation, issue_copy, return_loan, renew_loan
+from app.security import hash_password, verify_password, create_token, revoke_token, consume_login_attempt, clear_login_attempts, find_user_by_identifier
+from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title
 from app.routes.common import templates, page_user, page_role
 
 router = APIRouter()
@@ -17,12 +17,13 @@ router = APIRouter()
 def login_page(request: Request): return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": None})
 
 @router.post("/login", response_class=HTMLResponse)
-def login_form(request: Request, email: str = Form(max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):
-    client_key = f"{request.client.host if request.client else 'unknown'}:{email.lower().strip()}"
+def login_form(request: Request, identifier: str | None = Form(None, max_length=255), email: str | None = Form(None, max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):
+    identity = (identifier or email or "").strip()
+    client_key = f"{request.client.host if request.client else 'unknown'}:{identity.lower()}"
     retry_after = consume_login_attempt(client_key)
     if retry_after:
         raise HTTPException(429, "Too many sign-in attempts; try again later", headers={"Retry-After": str(retry_after)})
-    user = db.scalar(select(User).where(User.email == email.lower().strip()))
+    user = find_user_by_identifier(db, identity)
     if not user or user.status != "active" or not verify_password(password, user.password_hash):
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": "Email or password is incorrect."}, status_code=401)
     clear_login_attempts(client_key)
@@ -141,14 +142,39 @@ def reservation_form(request:Request,title_id:int=Form(),db:Session=Depends(get_
     if user.role!="member" or not user.member or user.member.membership_status!="active":raise HTTPException(403,"Active member account required")
     title=db.get(Title,title_id)
     if not title or title.deleted_at:raise HTTPException(404,"Title not found")
-    existing=db.scalar(select(Reservation.id).where(Reservation.title_id==title_id,Reservation.member_id==user.member.id,Reservation.status.in_(["pending","ready"])))
-    if existing:return RedirectResponse("/books?message=You+already+have+a+reservation",303)
-    hold=Reservation(title_id=title_id,member_id=user.member.id);db.add(hold);db.flush()
-    available=db.scalar(select(Copy).where(Copy.title_id==title_id,Copy.status=="available").order_by(Copy.id).with_for_update())
-    if available:
-        hold.status="ready";hold.ready_copy_id=available.id;available.status="reserved"
-        db.add(Notification(member_id=user.member.id,type="reservation_ready",message=f"A copy of '{title.title}' is ready for pickup. Barcode: {available.barcode}."))
-    db.commit();return RedirectResponse("/books?message=Reservation+saved",303)
+    try:
+        reserve_title(db,user.member,title);db.commit()
+    except RuleViolation as e:
+        db.rollback();return RedirectResponse("/books?message="+str(e).replace(" ","+"),303)
+    return RedirectResponse("/books?message=Reservation+saved",303)
+
+@router.get("/reservations", response_class=HTMLResponse)
+def reservations_page(request: Request, db: Session = Depends(get_db)):
+    user=page_user(request,db);page_role(user,"admin","librarian","member")
+    stmt=select(Reservation).order_by(Reservation.reserved_at.desc())
+    if user.role=="member": stmt=stmt.where(Reservation.member_id==user.member.id)
+    reservations=db.scalars(stmt.limit(500)).all()
+    details=[(hold,db.get(Title,hold.title_id),db.get(Member,hold.member_id),db.get(Copy,hold.ready_copy_id) if hold.ready_copy_id else None) for hold in reservations]
+    return templates.TemplateResponse(request=request,name="reservations.html",context={"request":request,"user":user,"reservations":details})
+
+@router.post("/reservations/{reservation_id}/cancel")
+def cancel_reservation(request: Request,reservation_id:int,db:Session=Depends(get_db)):
+    user=page_user(request,db);hold=db.get(Reservation,reservation_id)
+    if not hold: raise HTTPException(404,"Reservation not found")
+    if user.role=="member" and (not user.member or hold.member_id!=user.member.id): raise HTTPException(404,"Reservation not found")
+    if user.role not in {"member","librarian","admin"}: raise HTTPException(403,"Access denied")
+    if hold.status not in {"pending","ready"}: raise HTTPException(409,"This reservation is already closed")
+    if hold.status=="ready" and hold.ready_copy_id:
+        copy=db.get(Copy,hold.ready_copy_id)
+        if copy and copy.status=="reserved":
+            waiting=db.scalar(select(Reservation).where(Reservation.title_id==hold.title_id,Reservation.status=="pending",Reservation.id!=hold.id).order_by(Reservation.reserved_at))
+            if waiting:
+                waiting.status="ready";waiting.ready_copy_id=copy.id
+                next_member=db.get(Member,waiting.member_id);title=db.get(Title,hold.title_id)
+                db.add(Notification(member_id=next_member.id,type="reservation_ready",message=f"A copy of '{title.title}' is ready for pickup. Barcode: {copy.barcode}."))
+            else: copy.status="available"
+    hold.status="cancelled";db.commit()
+    return RedirectResponse("/reservations?message=Reservation+cancelled",303)
 
 @router.post("/circulation/{loan_id}/return")
 def return_form(request:Request,loan_id:int,condition:str=Form("ok"),db:Session=Depends(get_db)):
@@ -198,5 +224,5 @@ def reports_page(request:Request,db:Session=Depends(get_db)):
     low_use=db.scalars(select(Title).where(Title.deleted_at.is_(None),Title.is_outdated_flag.is_(True))).all()
     losses=db.scalars(select(LossDamageLog).options(joinedload(LossDamageLog.copy).joinedload(Copy.title)).order_by(desc(LossDamageLog.created_at))).all()
     most=db.execute(select(Title.title,func.count(Loan.id).label("n")).select_from(Title).join(Copy,Copy.title_id==Title.id).join(Loan,Loan.copy_id==Copy.id).group_by(Title.id).order_by(desc("n")).limit(10)).all()
-    return templates.TemplateResponse(request=request, name="reports.html", context={"request":request,"user":user,"overdue":overdue,"low_use":low_use,"losses":losses,"most":most})
+    return templates.TemplateResponse(request=request, name="reports.html", context={"request":request,"user":user,"overdue":overdue,"low_use":low_use,"losses":losses,"most":most,"today":date.today()})
 

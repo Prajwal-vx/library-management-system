@@ -1,5 +1,7 @@
 # Shelfwise security and bug audit
 
+> Historical audit snapshot for an earlier project state. This report is retained as an archive and does not describe all later changes. For current setup and database operations, see the repository-root README and inspect the current source.
+
 **Scope:** All tracked source, templates, configuration, migrations, seed scripts, and tests in the Shelfwise project. Generated caches, the local SQLite database, virtual environments, and dependency build metadata were excluded. The supplied project brief requested a full defensive review and fixes.
 
 ## Project summary
