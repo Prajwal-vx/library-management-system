@@ -61,3 +61,6 @@ The seed script creates no accounts with default passwords. Set unique `SEED_ADM
 The desk supports catalogue search, copy management, membership, issue/return/renew, fines, reports, and member accounts. Core JSON resources include `/api/auth/token`, `/api/dashboard`, `/api/titles`, `/api/copies`, `/api/members`, `/api/circulation`, `/api/reservations`, `/api/me`, `/api/fines`, `/api/softcopies`, and `/api/notifications`.
 
 Request and response schemas are documented by FastAPI in `/docs`. SQLite is the local default; SQLAlchemy allows a PostgreSQL URL to be supplied for a later multi-user deployment.
+
+admin@library.local
+admin1234567
