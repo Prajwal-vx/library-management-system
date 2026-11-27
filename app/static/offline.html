@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#792b43"><title>Offline catalog · SMART LIBRARY</title>
+<body style="font:16px system-ui;max-width:46rem;margin:2rem auto;padding:1rem;color:#24332f">
+<main><h1>Catalog while offline</h1><p>Only catalog searches loaded earlier on this device are available offline. Availability and shelf locations may have changed; confirm them with library staff.</p>
+<form id="search"><label for="q">Search cached catalog results</label><div><input id="q" type="search" maxlength="250"><button>Search</button></div></form><p id="status" role="status"></p><ul id="results"></ul><p><a href="/books">Try the live catalog again</a></p></main>
+<script>
+const form=document.querySelector('#search'), input=document.querySelector('#q'), list=document.querySelector('#results'), status=document.querySelector('#status');
+form.addEventListener('submit',async event=>{event.preventDefault();list.replaceChildren();status.textContent='Loading saved results…';try{const response=await fetch('/api/discovery/search?q='+encodeURIComponent(input.value));const data=await response.json();for(const book of data.results||[]){const li=document.createElement('li');li.textContent=book.title+' — '+book.author+' (last saved availability: '+book.availability+')';list.append(li)}status.textContent=list.children.length?'Saved catalog results. Availability can be out of date.':'No saved results for that search.'}catch{status.textContent='No saved catalog results are available on this device.'}});
+</script></body></html>

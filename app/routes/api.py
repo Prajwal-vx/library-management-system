@@ -1,16 +1,16 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
 import secrets
-from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File, Response, Query
 from fastapi.responses import FileResponse
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from app.config import settings
 from app.database import get_db
-from app.models import (Copy, Fine, Loan, Member, Notification, Reservation, Softcopy, Title, User)
+from app.models import (AuditLog, Copy, Fine, Loan, Member, Notification, Payment, Softcopy, Title, User, utcnow)
 from app.security import current_user, roles, verify_password, create_token, hash_password, consume_login_attempt, clear_login_attempts, find_user_by_identifier
-from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title
+from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title, record_audit, notify_member
 from app.schemas.api import TitleIn, CopyIn, MemberIn, CirculationIn, ReturnIn
 
 router = APIRouter()
@@ -33,6 +33,12 @@ def login(request: Request, email: str | None = Form(None, max_length=255), iden
 @router.get("/api/dashboard")
 def api_dashboard(user:User=Depends(roles("admin", "librarian")),db:Session=Depends(get_db)):
     return {"total_titles":db.scalar(select(func.count()).select_from(Title).where(Title.deleted_at.is_(None))),"total_copies":db.scalar(select(func.count()).select_from(Copy)),"issued_books":db.scalar(select(func.count()).select_from(Copy).where(Copy.status=="issued")),"active_members":db.scalar(select(func.count()).select_from(Member).where(Member.membership_status=="active")),"overdue_books":db.scalar(select(func.count()).select_from(Loan).where(Loan.status=="active",Loan.due_date<date.today()))}
+
+@router.get("/api/audit-logs")
+def list_audit_logs(limit:int=Query(100,ge=1,le=500),user:User=Depends(roles("admin")),db:Session=Depends(get_db)):
+    events=db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc(),AuditLog.id.desc()).limit(limit)).all()
+    return [{"id":e.id,"actor_id":e.actor_id,"action":e.action,"entity_type":e.entity_type,
+             "entity_id":e.entity_id,"details":e.details,"created_at":e.created_at} for e in events]
 
 @router.get("/api/titles")
 def list_titles(q:str="",user:User=Depends(current_user),db:Session=Depends(get_db)):
@@ -59,7 +65,7 @@ def archive_title(title_id:int,user:User=Depends(roles("admin","librarian")),db:
     t=db.get(Title,title_id)
     if not t:raise HTTPException(404,"Title not found")
     if db.scalar(select(Loan.id).join(Copy).where(Copy.title_id==title_id,Loan.status=="active")):raise HTTPException(409,"Title has active loans")
-    t.deleted_at=datetime.utcnow();db.commit()
+    t.deleted_at=utcnow();db.commit()
 
 @router.post("/api/copies",status_code=201)
 def create_copy(data:CopyIn,user:User=Depends(roles("admin","librarian")),db:Session=Depends(get_db)):
@@ -142,8 +148,21 @@ def member_pay_fine(fine_id:int,user:User=Depends(current_user),db:Session=Depen
     if user.role!="member" or not user.member or not f or db.get(Loan,f.loan_id).member_id!=user.member.id:raise HTTPException(404,"Fine not found")
     if f.status!="unpaid": raise HTTPException(409,"Fine is not awaiting payment")
     f.status="payment_requested"
-    db.add(Notification(member_id=user.member.id,type="payment_requested",message=f"Payment requested for fine #{f.id}. A librarian must confirm receipt."))
+    notify_member(db,user.member.id,"payment_requested",f"Payment requested for fine #{f.id}. A librarian must confirm receipt.")
+    record_audit(db,user,"fine.payment_requested","fine",f.id)
     db.commit();return {"status":f.status,"message":"Payment request sent; a librarian must confirm receipt."}
+
+@router.post("/api/fines/{fine_id}/payments",status_code=201)
+def record_fine_payment(fine_id:int,user:User=Depends(roles("admin","librarian")),db:Session=Depends(get_db)):
+    fine=db.get(Fine,fine_id)
+    if not fine: raise HTTPException(404,"Fine not found")
+    if fine.status not in {"unpaid","payment_requested"}: raise HTTPException(409,"Fine is already settled")
+    payment=Payment(fine_id=fine.id,amount=fine.amount,method="in_person",received_by=user.id)
+    db.add(payment);db.flush()
+    fine.status="paid";fine.paid_at=utcnow()
+    record_audit(db,user,"fine.payment_recorded","fine",fine.id,{"payment_id":payment.id,"amount":fine.amount,"method":payment.method})
+    db.commit()
+    return {"payment_id":payment.id,"fine_id":fine.id,"amount":payment.amount,"status":fine.status}
 
 @router.post("/api/softcopies",status_code=201)
 async def upload_softcopy(title_id:int,access_level:str="all_members",file:UploadFile=File(...),user:User=Depends(roles("admin")),db:Session=Depends(get_db)):
@@ -180,5 +199,6 @@ def run_notifications(user:User=Depends(roles("admin")),db:Session=Depends(get_d
         kind="overdue" if loan.due_date<today else "due_soon"
         duplicate=db.scalar(select(Notification.id).where(Notification.member_id==loan.member_id,Notification.type==kind,func.date(Notification.sent_at)==today.isoformat()))
         if not duplicate:
-            db.add(Notification(member_id=loan.member_id,type=kind,message=f"'{loan.copy.title.title}' is {'overdue' if kind=='overdue' else 'due soon'} (due {loan.due_date})."));made+=1
+            notice=notify_member(db,loan.member_id,kind,f"'{loan.copy.title.title}' is {'overdue' if kind=='overdue' else 'due soon'} (due {loan.due_date}).")
+            if notice: made+=1
     db.commit();return {"notifications_created":made,"channel":"in_app"}

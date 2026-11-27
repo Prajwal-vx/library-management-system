@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-200: #99f6e4;
+  --color-brand-300: #5eead4;
+  --color-brand-400: #2dd4bf;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0d9488;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #115e59;
+  --color-brand-900: #134e4a;
+
+  --color-ink-50: #f8fafc;
+  --color-ink-100: #f1f5f9;
+  --color-ink-200: #e2e8f0;
+  --color-ink-300: #cbd5e1;
+  --color-ink-400: #94a3b8;
+  --color-ink-500: #64748b;
+  --color-ink-600: #475569;
+  --color-ink-700: #334155;
+  --color-ink-800: #1e293b;
+  --color-ink-900: #0f172a;
+
+  --color-accent-50: #fffbeb;
+  --color-accent-100: #fef3c7;
+  --color-accent-200: #fde68a;
+  --color-accent-500: #f59e0b;
+  --color-accent-600: #d97706;
+  --color-accent-700: #b45309;
+
+  --color-surface: #ffffff;
+  --color-canvas: #f4f8f7;
+  --color-danger: #dc2626;
+  --color-success: #059669;
+  --color-warning: #d97706;
+}
+
+/* Dark theme: remap the semantic ink scale and the handful of literal surfaces used in components. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-brand-50: #0c2b29;
+  --color-brand-100: #0f3d38;
+  --color-brand-200: #155e56;
+  --color-ink-50: #0b1422;
+  --color-ink-100: #132035;
+  --color-ink-200: #24354d;
+  --color-ink-300: #334862;
+  --color-ink-400: #7c91a9;
+  --color-ink-500: #9aabc0;
+  --color-ink-600: #b8c6d7;
+  --color-ink-700: #d1dce8;
+  --color-ink-800: #e2eaf4;
+  --color-ink-900: #f1f6fb;
+  --color-accent-50: #2a2109;
+  --color-accent-100: #3b2f0d;
+  --color-surface: #101c2b;
+  --color-canvas: #08121d;
+}
+
+[data-theme='dark'] .surface-card,
+[data-theme='dark'] .bg-white {
+  background-color: var(--color-surface) !important;
+  border-color: var(--color-ink-200) !important;
+}
+
+[data-theme='dark'] .bg-canvas {
+  background-color: var(--color-canvas) !important;
+}
+
+[data-theme='dark'] .bg-ink-50,
+[data-theme='dark'] .bg-ink-100,
+[data-theme='dark'] .bg-brand-50 {
+  background-color: var(--color-ink-100) !important;
+}
+
+[data-theme='dark'] .text-ink-900,
+[data-theme='dark'] .text-ink-800,
+[data-theme='dark'] .text-ink-700 {
+  color: var(--color-ink-100) !important;
+}
+
+[data-theme='dark'] .text-ink-600 {
+  color: var(--color-ink-300) !important;
+}
+
+[data-theme='dark'] .border-ink-200,
+[data-theme='dark'] .border-ink-300 {
+  border-color: var(--color-ink-300) !important;
+}
+
+[data-theme='dark'] .btn-secondary,
+[data-theme='dark'] .field-input {
+  background-color: var(--color-ink-100) !important;
+  color: var(--color-ink-100) !important;
+  border-color: var(--color-ink-300) !important;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+    background: var(--color-canvas);
+    color: var(--color-ink-800);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-brand-500) 55%, transparent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--color-ink-900);
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: var(--color-brand-200);
+    color: var(--color-brand-900);
+  }
+}
+
+@utility btn {
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+@layer utilities {
+  .surface-card {
+    @apply rounded-2xl border border-ink-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)];
+  }
+
+  .field-input {
+    @apply min-h-11 w-full rounded-xl border border-ink-300 bg-white px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400 transition-colors hover:border-ink-400 focus:border-brand-600 focus:outline-none disabled:cursor-not-allowed disabled:bg-ink-100 disabled:text-ink-500;
+  }
+
+  .btn-primary {
+    @apply btn bg-brand-700 text-white hover:bg-brand-800;
+  }
+
+  .btn-secondary {
+    @apply btn border border-ink-300 bg-white text-ink-700 hover:bg-ink-100;
+  }
+
+  .btn-ghost {
+    @apply btn text-ink-600 hover:bg-ink-100 hover:text-ink-900;
+  }
+
+  .btn-danger {
+    @apply btn bg-danger text-white hover:bg-red-700;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-ink-300) transparent;
+  }
+}
+
+/* Keep the login screen inside the mobile viewport instead of scrolling the page. */
+.auth-fit {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.auth-fit > main {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.auth-fit .auth-logo {
+  margin-bottom: 0.75rem;
+}
+
+.auth-fit .auth-card {
+  padding: 1rem;
+}
+
+.auth-fit .auth-content {
+  margin-top: 1rem;
+}
+
+.auth-fit .auth-form > * + * {
+  margin-top: 0.75rem;
+}
+
+.auth-fit .auth-footer {
+  margin-top: 0.75rem;
+}
+
+@media (min-width: 1024px) {
+  .auth-fit {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .auth-fit > main {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+}
+
+/* On-screen keyboards shrink dvh; drop decoration so the form remains fully visible. */
+@media (max-width: 1023px) and (max-height: 620px) {
+  .auth-fit .auth-logo,
+  .auth-fit .auth-subtitle,
+  .auth-fit .auth-demo {
+    display: none;
+  }
+
+  .auth-fit .auth-card {
+    padding: 0.75rem;
+  }
+
+  .auth-fit .auth-content {
+    margin-top: 0.5rem;
+  }
+
+  .auth-fit h2 {
+    font-size: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

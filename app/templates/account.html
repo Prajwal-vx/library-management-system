@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}My account{% endblock %}
+{% block heading %}My account{% endblock %}
+{% block subheading %}Update your contact details and password.{% endblock %}
+{% block content %}
+{% if message == 'profile-updated' %}<div class="alert alert-success account-page-alert" role="status">Your account details have been saved.</div>{% endif %}
+{% if error %}
+  <div class="alert alert-danger account-page-alert" role="alert">
+    {% if error == 'current-password' %}Your current password did not match.{% elif error == 'name-required' %}Enter your name.{% elif error == 'email-invalid' %}Enter a valid email address.{% elif error == 'email-in-use' %}That email address is already used by another account.{% elif error == 'phone-invalid' %}Enter a phone number with at least seven digits, or leave it blank.{% elif error == 'image-invalid' %}Choose a valid JPEG or PNG image.{% elif error == 'image-too-large' %}Choose an image smaller than 3 MB.{% elif error == 'image-action-conflict' %}Upload a new image or remove the current one, not both.{% elif error == 'password-mismatch' %}The new password and confirmation do not match.{% elif error == 'password-policy' %}Use a password of at least 12 characters and no more than 72 UTF-8 bytes.{% elif error == 'password-unchanged' %}Choose a password different from your current password.{% else %}We could not save that change. Check the fields and try again.{% endif %}
+  </div>
+{% endif %}
+
+<div class="row g-3 align-items-start">
+  <div class="col-xl-7 order-2 order-xl-1">
+    <section class="card panel mb-3" aria-labelledby="account-details-heading">
+      <div class="card-body">
+        <h2 class="h5" id="account-details-heading">Account details</h2>
+        <p class="text-secondary">Your name and contact details are visible only to authorized library staff.</p>
+        <form class="account-details-actions" method="post" action="/account/profile" enctype="multipart/form-data" autocomplete="on">
+          <div class="profile-image-editor mb-3">
+            {% if user.profile_image_name %}<img class="profile-image-preview" src="/account/avatar" alt="Your profile image">{% else %}<span class="profile-image-preview profile-image-placeholder" aria-hidden="true">{{ (user.name.split()[0][0] ~ user.name.split()[-1][0])|upper }}</span>{% endif %}
+            <div class="flex-grow-1">
+              <label class="form-label" for="profile-image">Profile image</label>
+              <input class="form-control" id="profile-image" name="profile_image" type="file" accept="image/jpeg,image/png" aria-describedby="profile-image-help">
+              <div class="form-text" id="profile-image-help">JPEG or PNG, up to 3 MB. Images are stored privately.</div>
+              {% if user.profile_image_name %}<label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="remove_profile_image" value="true"><span class="form-check-label">Remove current image</span></label>{% endif %}
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="account-name">Full name</label>
+            <input class="form-control" id="account-name" name="name" type="text" value="{{ user.name }}" maxlength="120" autocomplete="name" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="account-email">Email address</label>
+            <input class="form-control" id="account-email" name="email" type="email" value="{{ user.email }}" maxlength="255" autocomplete="email" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="account-phone">Phone number <span class="text-secondary fw-normal">(optional)</span></label>
+            <input class="form-control" id="account-phone" name="phone" type="tel" value="{{ user.phone or '' }}" maxlength="30" autocomplete="tel" inputmode="tel" aria-describedby="phone-help">
+            <div class="form-text" id="phone-help">Include your country code if needed.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="profile-current-password">Confirm with current password</label>
+            <input class="form-control" id="profile-current-password" name="current_password" type="password" autocomplete="current-password" required>
+            <div class="form-text">We ask for your password before saving account changes.</div>
+          </div>
+          <button class="btn btn-primary" type="submit" data-loading-text="Saving…">Save account details</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card panel" aria-labelledby="password-heading">
+      <div class="card-body">
+        <h2 class="h5" id="password-heading">Change password</h2>
+        <p class="text-secondary">Use at least 12 characters. After changing it, you’ll sign in again with the new password.</p>
+        <form class="account-password-actions" method="post" action="/account/password" autocomplete="on">
+          <div class="mb-3">
+            <label class="form-label" for="password-current">Current password</label>
+            <input class="form-control" id="password-current" name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="password-new">New password</label>
+            <input class="form-control" id="password-new" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" aria-describedby="password-policy" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="password-confirm">Confirm new password</label>
+            <input class="form-control" id="password-confirm" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            <div class="form-text" id="password-policy">Passwords are case-sensitive. Bcrypt accepts up to 72 UTF-8 bytes.</div>
+          </div>
+          <button class="btn btn-outline-primary" type="submit" data-loading-text="Updating…">Update password</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <aside class="col-xl-5 order-1 order-xl-2 account-summary-column">
+    <section class="card panel" aria-labelledby="account-summary-heading">
+      <div class="card-body">
+        <h2 class="h5" id="account-summary-heading">Account summary</h2>
+        <dl class="account-summary mb-0">
+          <div><dt>Role</dt><dd>{{ user.role|title }}</dd></div>
+          <div><dt>Account status</dt><dd>{{ user.status|title }}</dd></div>
+          {% if user.member %}
+          <div><dt>Library ID</dt><dd class="mono">{{ user.member.member_code }}</dd></div>
+          <div><dt>Membership</dt><dd>{{ user.member.membership_status|title }}</dd></div>
+          {% endif %}
+        </dl>
+        <a class="btn btn-sm btn-outline-secondary mt-3" href="/smart-tools">Reading passport and preferences</a>
+      </div>
+    </section>
+    <p class="account-security-note mt-3"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg><span>Keep your password private. Library staff will never need you to share it.</span></p>
+  </aside>
+</div>
+{% endblock %}

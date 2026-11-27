@@ -10,8 +10,11 @@
     <div class="card-body d-flex flex-wrap gap-2 justify-content-between">
         <form class="d-flex gap-2 search">
             <label class="visually-hidden" for="book-search">Search books by title, author, or ISBN</label>
-            <input id="book-search" class="form-control" type="search" name="q" value="{{ q }}" placeholder="Search by title, author, or ISBN">
+            <input id="book-search" class="form-control" type="search" name="q" value="{{ q }}" maxlength="250" placeholder="Title, author, ISBN, category, or topic">
+            <label class="visually-hidden" for="book-category">Filter by category</label>
+            <select id="book-category" class="form-select" name="category"><option value="">All categories</option>{% for item in categories %}<option value="{{ item }}" {% if category == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select>
             <button class="btn btn-primary" type="submit"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg>Search</button>
+            <button class="btn btn-outline-secondary" id="voice-search" type="button" aria-label="Search by voice">Voice</button>
         </form>
 
         {% if user.role != 'member' %}
@@ -22,11 +25,11 @@
     {% if user.role != 'member' %}
         <div class="collapse" id="addTitle">
             <form class="card-body border-top row g-2" method="post" action="/books/create">
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label" for="new-title">Title</label>
                     <input id="new-title" class="form-control" name="title" autocomplete="off" required>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label" for="new-author">Author</label>
                     <input id="new-author" class="form-control" name="author" required>
                 </div>
@@ -37,6 +40,13 @@
                 <div class="col-md-2">
                     <label class="form-label" for="new-category">Category</label>
                     <input id="new-category" class="form-control" name="category">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="new-reading-level">Reading level</label>
+                    <select id="new-reading-level" class="form-select" name="reading_level">
+                        <option value="all_levels">All levels</option><option value="beginner">Beginner</option>
+                        <option value="intermediate">Intermediate</option><option value="advanced">Advanced</option>
+                    </select>
                 </div>
                 <div class="col-md-1 d-flex align-items-end">
                     <button class="btn btn-primary w-100" type="submit" data-loading-text="Saving…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-check"/></svg>Save title</button>
@@ -51,7 +61,7 @@
         <table class="table mb-0">
             <thead>
                 <tr>
-                    <th scope="col">Title</th>
+                    <th scope="col">Title / match</th>
                     <th scope="col">Author / ISBN</th>
                     <th scope="col">Category</th>
                     <th scope="col">Available</th>
@@ -64,6 +74,7 @@
                 <tr>
                     <td class="fw-semibold">
                         {{ t.title }}
+                        {% if q %}<div class="small text-secondary">Match {{ (relevance[t.id] * 100)|round|int }}%</div>{% endif %}
                         {% if user.role == 'member' %}
                             <form method="post" action="/reservations/create" class="mt-1">
                                 <input type="hidden" name="title_id" value="{{ t.id }}">
@@ -101,7 +112,9 @@
 
                     <td>
                         {% for c in copies_by_title[t.id] %}
-                            <div class="small"><span class="mono">{{ c.barcode }}</span> · {{ c.shelf.shelf_code if c.shelf else 'No shelf assigned' }} · {{ c.status|title }}</div>
+                            <div class="small"><span class="mono">{{ c.barcode }}</span> · {{ c.shelf.shelf_code if c.shelf else 'No shelf assigned' }} · {{ c.status|title }}
+                                {% if user.role != 'member' %}<a href="/api/copies/{{ c.id }}/qr.svg" target="_blank" rel="noopener">QR label</a>{% endif %}
+                            </div>
                         {% endfor %}
 
                         {% if user.role != 'member' %}
@@ -131,4 +144,14 @@
     </div>
 </div>
 
+{% endblock %}
+
+{% block scripts %}
+<script>
+if (navigator.serviceWorker?.controller) {
+  const params=new URLSearchParams({q:{{ q|tojson }}});
+  {% if category %}params.set('category',{{ category|tojson }});{% endif %}
+  fetch('/api/discovery/search?'+params.toString(),{credentials:'same-origin'}).catch(()=>{});
+}
+</script>
 {% endblock %}

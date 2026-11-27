@@ -5,5 +5,12 @@ __pycache__/
 *.db
 backups/
 .pytest_cache/
+*.egg-info/
+node_modules/
+dist/
+coverage/
+.mypy_cache/
+.ruff_cache/
 data/softcopies/*
 !data/softcopies/.gitkeep
+lms/private_uploads/

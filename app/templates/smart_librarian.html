@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Smart Librarian{% endblock %}
+{% block heading %}Smart Librarian{% endblock %}
+{% block subheading %}Ask about library services or describe what you want to read.{% endblock %}
+{% block content %}
+<section class="card panel mb-3"><div class="card-body">
+  <form id="assistant-form">
+    <label class="form-label" for="assistant-question">What are you looking for?</label>
+    <textarea class="form-control mb-2" id="assistant-question" maxlength="500" rows="3" required placeholder="Try: books about climate science for beginners"></textarea>
+    <div class="row g-2 mb-2"><div class="col-md-4"><label class="form-label" for="assistant-level">Reading level</label><select id="assistant-level" class="form-select"><option value="">Any level</option><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></div>
+    {% if user.role == 'member' %}<div class="col-md-5 d-flex align-items-end"><label><input id="assistant-interests" type="checkbox"> Include my saved reading interests</label></div>{% endif %}</div>
+    <button class="btn btn-primary" type="submit">Ask the library</button>
+  </form>
+  <p class="small text-secondary mt-2 mb-0">Book details and availability come from the live catalog. Availability can change; ask staff to confirm a copy.</p>
+</div></section>
+<section id="assistant-answer" aria-live="polite" class="card panel" hidden><div class="card-body"><h2 class="h5">Answer</h2><p id="assistant-text"></p><div id="assistant-results" class="d-grid gap-2"></div></div></section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelector('#assistant-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const output=document.querySelector('#assistant-answer'), text=document.querySelector('#assistant-text'), results=document.querySelector('#assistant-results');
+  output.hidden=false; text.textContent='Searching the live catalog…'; results.replaceChildren();
+  try {
+    const response=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.querySelector('#assistant-question').value,reading_level:document.querySelector('#assistant-level').value||null,interests:'',use_profile_interests:Boolean(document.querySelector('#assistant-interests')?.checked)})});
+    const data=await response.json(); if(!response.ok) throw new Error(data.detail||'Search failed'); text.textContent=data.answer;
+    for(const book of data.results){const card=document.createElement('article');card.className='border rounded p-3';
+      const heading=document.createElement('h3');heading.className='h6';heading.textContent=book.title;
+      const author=document.createElement('p');author.className='mb-1';author.textContent='By '+book.author+' · '+book.availability;
+      const shelf=document.createElement('p');shelf.className='small mb-0';shelf.textContent=book.copies.map(copy=>`${copy.barcode}: ${copy.section||'Location unavailable'} / ${copy.rack||copy.shelf||'No shelf recorded'}`).join(' · ');
+      card.append(heading,author,shelf);results.append(card);
+    }
+  } catch(error){text.textContent=error.message+' Use catalog search as a fallback.';}
+});
+</script>
+{% endblock %}

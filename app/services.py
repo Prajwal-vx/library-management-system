@@ -1,11 +1,30 @@
 from datetime import date, timedelta
+import json
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from app.config import settings
-from app.models import (Copy, Fine, Loan, Member, Notification, Reservation, Title,
-                        User, LossDamageLog)
+from app.models import (AuditLog, Copy, Fine, Loan, Member, Notification, Reservation, Title,
+                        User, LossDamageLog, NotificationPreference)
 
 class RuleViolation(Exception): pass
+
+def record_audit(db: Session, actor: User | None, action: str, entity_type: str,
+                 entity_id: int | str, details: dict | None = None) -> AuditLog:
+    event = AuditLog(actor_id=actor.id if actor else None, action=action,
+                     entity_type=entity_type, entity_id=str(entity_id),
+                     details=json.dumps(details or {}, sort_keys=True))
+    db.add(event)
+    return event
+
+def notify_member(db: Session, member_id: int, kind: str, message: str) -> Notification | None:
+    preference = db.scalar(select(NotificationPreference).where(
+        NotificationPreference.member_id == member_id,
+        NotificationPreference.notification_type == kind))
+    if preference and not preference.enabled:
+        return None
+    notice = Notification(member_id=member_id, type=kind, message=message, delivery_status="stored")
+    db.add(notice)
+    return notice
 
 def calculate_fine(due_date: date, returned_on: date, rate: float | None = None, cap: float | None = None) -> float:
     days = max(0, (returned_on - due_date).days)
@@ -33,11 +52,8 @@ def reserve_title(db: Session, member: Member, title: Title) -> Reservation:
         hold.status = "ready"
         hold.ready_copy_id = available.id
         available.status = "reserved"
-        db.add(Notification(
-            member_id=member.id,
-            type="reservation_ready",
-            message=f"A copy of '{title.title}' is ready for pickup. Barcode: {available.barcode}.",
-        ))
+        notify_member(db, member.id, "reservation_ready",
+                      f"A copy of '{title.title}' is ready for pickup. Barcode: {available.barcode}.")
     return hold
 
 def issue_copy(db: Session, member: Member, copy: Copy, actor: User, today: date | None = None) -> Loan:
@@ -65,7 +81,10 @@ def issue_copy(db: Session, member: Member, copy: Copy, actor: User, today: date
                 due_date=today + timedelta(days=settings.loan_days))
     if ready_hold: ready_hold.status = "fulfilled"
     elif reservation: reservation.status = "fulfilled"
-    db.add(loan); db.flush(); return loan
+    db.add(loan); db.flush()
+    record_audit(db, actor, "loan.issued", "loan", loan.id,
+                 {"member_id": member.id, "copy_id": copy.id, "due_date": str(loan.due_date)})
+    return loan
 
 def return_loan(db: Session, loan: Loan, actor: User, condition: str = "ok", today: date | None = None) -> Fine | None:
     today = today or date.today()
@@ -87,9 +106,12 @@ def return_loan(db: Session, loan: Loan, actor: User, condition: str = "ok", tod
         Reservation.status == "pending").order_by(Reservation.reserved_at))
     if pending and condition == "ok":
         pending.status = "ready"; pending.ready_copy_id = copy.id; copy.status = "reserved"
-        db.add(Notification(member_id=pending.member_id, type="reservation_ready",
-                            message=f"A copy of '{copy.title.title}' is ready for pickup."))
-    db.flush(); return fine
+        notify_member(db, pending.member_id, "reservation_ready",
+                      f"A copy of '{copy.title.title}' is ready for pickup.")
+    db.flush()
+    record_audit(db, actor, "loan.returned", "loan", loan.id,
+                 {"condition": condition, "fine_amount": fine.amount if fine else 0})
+    return fine
 
 def renew_loan(db: Session, loan: Loan, today: date | None = None) -> Loan:
     if loan.status != "active": raise RuleViolation("Only active loans can be renewed")

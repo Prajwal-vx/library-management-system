@@ -1,8 +1,8 @@
-# Shelfwise Library Management System
+# SMART LIBRARY — Beyond Books. Beyond Boundaries.
 
 A server-rendered library desk built with FastAPI, Jinja2, SQLAlchemy, and SQLite. The application uses a modular route structure, service-layer circulation rules, and environment-backed settings.
 
-The repository also contains a separate Learning Management System in `lms/`. It has its own README, database, and upload folder; follow those instructions to run it. The library setup and database commands below apply only to the library application.
+This workspace contains three independent applications: the library desk in the root, a React/Express implementation in `fullstack-lms/`, and the Learnwell course LMS in `lms/`. Each has its own setup guide and database. The library setup and database commands below apply only to the root application.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ Windows PowerShell:
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\setup.ps1
- .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 macOS/Linux:
@@ -33,6 +33,7 @@ There is no self-service password reset page. A local administrator can reset an
 - `app/main.py` creates the application, middleware, and shared error handlers.
 - `app/routes/web.py` serves browser pages and form actions.
 - `app/routes/api.py` exposes versionable JSON endpoints under `/api`.
+- `app/routes/smart.py` contains smart discovery, reading passport, study booking, community, analytics, request, notification, and copy-condition endpoints.
 - `app/routes/common.py` contains shared page authentication and template setup.
 - `app/schemas/api.py` validates API request bodies.
 - `app/services.py` owns circulation and fine rules independently of HTTP and templates.
@@ -40,6 +41,9 @@ There is no self-service password reset page. A local administrator can reset an
 - `app/templates/` contains Jinja pages; `app/static/` contains the stylesheet, menu behavior, and favicon.
 - `migrations/`, `scripts/`, and `tests/` hold schema changes, setup helpers, and service checks.
 - `lms/` is an independent LMS application and does not share the library database.
+- `fullstack-lms/` is an independent React + Express + MySQL implementation; use its README and package scripts to run it.
+- `outputs/` contains earlier exported project snapshots and reports. They are archival copies, not runtime dependencies.
+- `work/` contains the pre-hardening recovery snapshot. Keep it separate from the active application.
 
 The `/api` prefix is kept as the stable API boundary. New endpoint groups can be added as separate `APIRouter` modules and included in `app/main.py`. Business state is persisted through SQLAlchemy transactions; browser authentication uses signed, revocable `HttpOnly; Secure; SameSite=Lax` cookies. Serve the app over HTTPS so browsers send the session cookie. The token endpoint sets the cookie and does not return the token in its JSON body. API clients may authenticate with bearer tokens. Circulation policy belongs in `app/services.py`, so UI handlers remain adapters rather than a second source of policy.
 
@@ -84,6 +88,8 @@ Copy `.env.example` to `.env`; setup scripts do this automatically. Keep secrets
 | `LOAN_DAYS` | Standard loan period |
 | `FINE_RATE_PER_DAY`, `FINE_CAP` | Fine policy |
 | `MAX_UPLOAD_MB` | Upload size limit |
+| `PUBLIC_BASE_URL` | Public origin embedded in generated copy QR codes |
+| `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY` | Optional OpenAI-compatible query extraction; leave unset to use local retrieval fallback |
 
 Never commit `.env`, database files, or uploaded books.
 
@@ -95,12 +101,10 @@ The seed script creates no accounts with default passwords. Set unique `SEED_ADM
 
 ## Workflows and API
 
-The desk supports catalogue search, copy management, membership, issue/return/renew, fines, reports, and member accounts. Core JSON resources include `/api/auth/token`, `/api/dashboard`, `/api/titles`, `/api/copies`, `/api/members`, `/api/circulation`, `/api/reservations`, `/api/me`, `/api/fines`, `/api/softcopies`, and `/api/notifications`.
+The desk supports catalogue search, copy management, membership, issue/return/renew, reservations, fines, reports, and member accounts. Signed-in users can update their own name, email, phone, and private profile image at `/account`; uploaded JPEG/PNG images are validated and stored under `UPLOAD_DIR/profile-images`, and served only to the signed-in account owner. Password changes verify the current password and revoke the active session. Staff payment confirmation writes a `payments` receipt and updates fine status in the same database transaction. Circulation issue/return and fine payment actions also write persistent `audit_logs`; administrators can review recent events at `GET /api/audit-logs` (maximum 500 records). Smart-library routes cover discovery/assistant, reading passports, study bookings, student book requests, moderated reviews, analytics, notification preferences, and copy inspections. See [the smart-library feature report](docs/SMART_LIBRARY_FEATURE_STATUS.md) for routes, setup requirements, and module limits. Core JSON resources include `/api/auth/token`, `/api/dashboard`, `/api/titles`, `/api/copies`, `/api/members`, `/api/circulation`, `/api/reservations`, `/api/me`, `/api/fines`, `/api/softcopies`, and `/api/notifications`.
 
 Request and response schemas are documented by FastAPI in `/docs`. SQLite is the local default; SQLAlchemy allows a PostgreSQL URL to be supplied for a later multi-user deployment.
 
+The PWA requires HTTPS outside localhost. It caches static assets and catalog search responses only; private pages and circulation writes are never cached or synchronized offline. Configure study spaces and set the public application URL before printing QR labels. The smart-library feature report lists which modules are complete, partial, or require additional deployment services.
+
 Requirement discovery activities (interviews, observation, surveys, and legacy-system study) have not been conducted in this workspace. Reservation expiry, borrowing limits, and fine rules should be confirmed with library stakeholders before production use.
-
-
-cd "D:\Progress\library management system"
-.\.venv\Scripts\python.exe scripts\reset_password.py

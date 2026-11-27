@@ -1,20 +1,58 @@
-from datetime import date, datetime
-from fastapi import APIRouter, Depends, HTTPException, Request, Form
-from fastapi.responses import HTMLResponse, RedirectResponse
+from datetime import date
+import re
+from pathlib import Path
+import uuid
+import struct
+from fastapi import APIRouter, Depends, HTTPException, Request, Form, File, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from sqlalchemy import select, func, desc
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from app.config import settings
 from app.database import get_db
-from app.models import (Copy, Fine, Loan, LossDamageLog, Member, Notification, Reservation, Shelf, Title, User)
+from app.models import (Copy, Fine, Loan, LossDamageLog, Member, Notification, Payment, Reservation, Shelf, Title, User, utcnow)
 from app.security import hash_password, verify_password, create_token, revoke_token, consume_login_attempt, clear_login_attempts, find_user_by_identifier
-from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title
+from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title, record_audit, notify_member
+from app.routes.smart import _catalog_search
 from app.routes.common import templates, page_user, page_role
 
 router = APIRouter()
 
+def _profile_image_format_and_dimensions(raw: bytes) -> tuple[str, int, int] | None:
+    if raw.startswith(b"\x89PNG\r\n\x1a\n") and len(raw) >= 24 and raw[12:16] == b"IHDR":
+        width, height = struct.unpack(">II", raw[16:24])
+        return ("png", width, height)
+    if raw.startswith(b"\xff\xd8"):
+        pos = 2
+        sof_markers = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+        while pos + 4 <= len(raw):
+            if raw[pos] != 0xFF:
+                return None
+            while pos < len(raw) and raw[pos] == 0xFF:
+                pos += 1
+            if pos >= len(raw):
+                return None
+            marker = raw[pos]
+            pos += 1
+            if marker in {0xD8, 0xD9} or 0xD0 <= marker <= 0xD7:
+                continue
+            if pos + 2 > len(raw):
+                return None
+            segment_length = int.from_bytes(raw[pos:pos + 2], "big")
+            if segment_length < 2 or pos + segment_length > len(raw):
+                return None
+            if marker in sof_markers and segment_length >= 7:
+                height, width = struct.unpack(">HH", raw[pos + 3:pos + 7])
+                return ("jpg", width, height)
+            pos += segment_length
+        return None
+    return None
+
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request): return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": None})
+def login_page(request: Request): return templates.TemplateResponse(request=request, name="login.html", context={
+    "request": request, "error": None, "identifier": "",
+    "success": "Your password was changed. Sign in with your new password." if request.query_params.get("message") == "password-updated" else None,
+})
 
 @router.post("/login", response_class=HTMLResponse)
 def login_form(request: Request, identifier: str | None = Form(None, max_length=255), email: str | None = Form(None, max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):
@@ -22,7 +60,11 @@ def login_form(request: Request, identifier: str | None = Form(None, max_length=
     client_key = f"{request.client.host if request.client else 'unknown'}:{identity.lower()}"
     retry_after = consume_login_attempt(client_key)
     if retry_after:
-        raise HTTPException(429, "Too many sign-in attempts; try again later", headers={"Retry-After": str(retry_after)})
+        wait = f"{retry_after} seconds" if retry_after < 60 else f"about {(retry_after + 59) // 60} minutes"
+        message = f"Too many sign-in attempts. Please try again in {wait}. If you need help sooner, contact the WCBT library desk."
+        return templates.TemplateResponse(request=request, name="login.html", context={
+            "request": request, "error": message, "identifier": identity, "success": None,
+        }, status_code=429, headers={"Retry-After": str(retry_after)})
     user = find_user_by_identifier(db, identity)
     if not user or user.status != "active" or not verify_password(password, user.password_hash):
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": "Email or password is incorrect."}, status_code=401)
@@ -39,6 +81,114 @@ def logout(request: Request, db: Session = Depends(get_db)):
         except Exception:
             db.rollback()
     r = RedirectResponse("/login", status_code=303); r.delete_cookie("lms_token", httponly=True, samesite="lax", secure=True, path="/"); return r
+
+@router.get("/account", response_class=HTMLResponse)
+def account_page(request: Request, db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    return templates.TemplateResponse(request=request, name="account.html", context={
+        "request": request, "user": user,
+        "error": request.query_params.get("error"),
+        "message": request.query_params.get("message"),
+    })
+
+@router.get("/account/avatar", include_in_schema=False)
+def account_avatar(request: Request, db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    if not user.profile_image_name:
+        raise HTTPException(404, "Profile image not found")
+    image_path = (Path(settings.upload_dir) / "profile-images" / user.profile_image_name).resolve()
+    if image_path.parent != (Path(settings.upload_dir) / "profile-images").resolve() or not image_path.is_file():
+        raise HTTPException(404, "Profile image not found")
+    media_type = "image/png" if image_path.suffix == ".png" else "image/jpeg"
+    return FileResponse(image_path, media_type=media_type, headers={"Cache-Control": "private, no-store"})
+
+@router.post("/account/profile")
+def update_account_profile(request: Request, name: str = Form(max_length=120),
+                           email: str = Form(max_length=255), phone: str = Form("", max_length=30),
+                           current_password: str = Form(max_length=128),
+                           profile_image: UploadFile | None = File(None),
+                           remove_profile_image: bool = Form(False), db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    if not verify_password(current_password, user.password_hash):
+        return RedirectResponse("/account?error=current-password", 303)
+    if profile_image and profile_image.filename and remove_profile_image:
+        return RedirectResponse("/account?error=image-action-conflict", 303)
+    new_image_name = None
+    image_bytes = None
+    if profile_image and profile_image.filename:
+        raw = profile_image.file.read(3 * 1024 * 1024 + 1)
+        if len(raw) > 3 * 1024 * 1024:
+            return RedirectResponse("/account?error=image-too-large", 303)
+        detected = _profile_image_format_and_dimensions(raw)
+        if not detected or detected[1] < 1 or detected[2] < 1 or detected[1] * detected[2] > 20_000_000:
+            return RedirectResponse("/account?error=image-invalid", 303)
+        extension, _, _ = detected
+        image_bytes = raw
+        new_image_name = f"{uuid.uuid4().hex}.{extension}"
+    clean_name = name.strip()
+    clean_email = email.strip().lower()
+    clean_phone = phone.strip()
+    if not clean_name:
+        return RedirectResponse("/account?error=name-required", 303)
+    if not re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", clean_email):
+        return RedirectResponse("/account?error=email-invalid", 303)
+    if clean_phone and (not re.fullmatch(r"[0-9+() .-]{7,30}", clean_phone) or len(re.sub(r"\D", "", clean_phone)) < 7):
+        return RedirectResponse("/account?error=phone-invalid", 303)
+    duplicate = db.scalar(select(User.id).where(func.lower(User.email) == clean_email, User.id != user.id))
+    if duplicate:
+        return RedirectResponse("/account?error=email-in-use", 303)
+    user.name = clean_name
+    user.email = clean_email
+    user.phone = clean_phone or None
+    old_image_name = user.profile_image_name
+    if new_image_name:
+        image_dir = Path(settings.upload_dir) / "profile-images"
+        image_dir.mkdir(parents=True, exist_ok=True)
+        (image_dir / new_image_name).write_bytes(image_bytes)
+        user.profile_image_name = new_image_name
+    elif remove_profile_image:
+        user.profile_image_name = None
+    record_audit(db, user, "account.profile_updated", "user", user.id,
+                 {"fields": ["name", "email", "phone"] + (["profile_image"] if new_image_name or remove_profile_image else [])})
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if new_image_name:
+            (Path(settings.upload_dir) / "profile-images" / new_image_name).unlink(missing_ok=True)
+        return RedirectResponse("/account?error=email-in-use", 303)
+    if old_image_name and (new_image_name or remove_profile_image):
+        (Path(settings.upload_dir) / "profile-images" / old_image_name).unlink(missing_ok=True)
+    return RedirectResponse("/account?message=profile-updated", 303)
+
+@router.post("/account/password")
+def update_account_password(request: Request, current_password: str = Form(max_length=128),
+                            new_password: str = Form(max_length=128),
+                            confirm_password: str = Form(max_length=128), db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    if not verify_password(current_password, user.password_hash):
+        return RedirectResponse("/account?error=current-password", 303)
+    if new_password != confirm_password:
+        return RedirectResponse("/account?error=password-mismatch", 303)
+    if verify_password(new_password, user.password_hash):
+        return RedirectResponse("/account?error=password-unchanged", 303)
+    try:
+        user.password_hash = hash_password(new_password)
+    except ValueError:
+        return RedirectResponse("/account?error=password-policy", 303)
+    record_audit(db, user, "account.password_updated", "user", user.id)
+    token = request.cookies.get("lms_token")
+    if not token:
+        db.rollback()
+        raise HTTPException(401, "Sign in again to change your password")
+    try:
+        revoke_token(token, db)
+    except Exception:
+        db.rollback()
+        raise HTTPException(401, "Could not safely close this session; sign in again and retry")
+    response = RedirectResponse("/login?message=password-updated", 303)
+    response.delete_cookie("lms_token", httponly=True, samesite="lax", secure=True, path="/")
+    return response
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request, db: Session = Depends(get_db)):
@@ -58,11 +208,11 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request=request, name="dashboard.html", context={"request":request,"user":user,"cards":cards,"recent":recent,"top":top})
 
 @router.get("/books", response_class=HTMLResponse)
-def books_page(request:Request,q:str="",db:Session=Depends(get_db)):
+def books_page(request:Request,q:str="",category:str|None=None,db:Session=Depends(get_db)):
     user=page_user(request,db); page_role(user,"admin","librarian","member")
-    query=select(Title).where(Title.deleted_at.is_(None))
-    if q: query=query.where((Title.title.ilike(f"%{q}%"))|(Title.author.ilike(f"%{q}%"))|(Title.isbn.ilike(f"%{q}%")))
-    titles=db.scalars(query.order_by(Title.title).limit(300)).all()
+    ranked=_catalog_search(db,q,category=category,limit=300)
+    titles=[db.get(Title,item["id"]) for item in ranked]
+    relevance={item["id"]:item["relevance"] for item in ranked}
     title_ids=[t.id for t in titles]
     counts={title_id:0 for title_id in title_ids}
     counts.update(dict(db.execute(select(Copy.title_id,func.count(Copy.id)).where(Copy.status=="available",Copy.title_id.in_(title_ids)).group_by(Copy.title_id)).all()) if title_ids else {})
@@ -70,12 +220,14 @@ def books_page(request:Request,q:str="",db:Session=Depends(get_db)):
     copies=db.scalars(select(Copy).options(joinedload(Copy.shelf)).where(Copy.title_id.in_(title_ids)).order_by(Copy.barcode)).all() if title_ids else []
     for copy in copies: copies_by_title[copy.title_id].append(copy)
     shelves=db.scalars(select(Shelf).order_by(Shelf.shelf_code)).all()
-    return templates.TemplateResponse(request=request, name="books.html", context={"request":request,"user":user,"titles":titles,"counts":counts,"copies_by_title":copies_by_title,"shelves":shelves,"q":q})
+    categories=db.scalars(select(Title.category).where(Title.deleted_at.is_(None)).distinct().order_by(Title.category)).all()
+    return templates.TemplateResponse(request=request, name="books.html", context={"request":request,"user":user,"titles":titles,"counts":counts,"copies_by_title":copies_by_title,"shelves":shelves,"q":q,"category":category,"relevance":relevance,"categories":categories})
 
 @router.post("/books/create")
-def book_create(request:Request,title:str=Form(),author:str=Form(),isbn:str=Form(""),category:str=Form("General"),db:Session=Depends(get_db)):
+def book_create(request:Request,title:str=Form(),author:str=Form(),isbn:str=Form(""),category:str=Form("General"),reading_level:str=Form("all_levels"),db:Session=Depends(get_db)):
     user=page_user(request,db);page_role(user,"admin","librarian")
-    t=Title(title=title.strip(),author=author.strip(),isbn=isbn.strip() or None,category=category.strip() or "General")
+    if reading_level not in {"all_levels","beginner","intermediate","advanced"}: raise HTTPException(422,"Invalid reading level")
+    t=Title(title=title.strip(),author=author.strip(),isbn=isbn.strip() or None,category=category.strip() or "General",reading_level=reading_level)
     db.add(t)
     try:
         db.commit()
@@ -204,7 +356,11 @@ def pay_fine(request:Request,fine_id:int,db:Session=Depends(get_db)):
     f=db.get(Fine,fine_id)
     if not f:raise HTTPException(404,"Fine not found")
     if f.status not in {"unpaid", "payment_requested"}: raise HTTPException(409,"Fine is already settled")
-    f.status="paid";f.paid_at=datetime.utcnow();db.commit();return RedirectResponse("/fines?message=Payment+recorded+successfully",303)
+    payment=Payment(fine_id=f.id,amount=f.amount,method="in_person",received_by=user.id)
+    db.add(payment);db.flush()
+    f.status="paid";f.paid_at=utcnow()
+    record_audit(db,user,"fine.payment_recorded","fine",f.id,{"payment_id":payment.id,"amount":f.amount,"method":payment.method})
+    db.commit();return RedirectResponse("/fines?message=Payment+recorded+successfully",303)
 
 @router.post("/fines/{fine_id}/request-payment")
 def request_fine_payment(request:Request,fine_id:int,db:Session=Depends(get_db)):
@@ -214,7 +370,8 @@ def request_fine_payment(request:Request,fine_id:int,db:Session=Depends(get_db))
     if not fine or db.get(Loan,fine.loan_id).member_id!=user.member.id: raise HTTPException(404,"Fine not found")
     if fine.status!="unpaid": raise HTTPException(409,"Fine is not awaiting payment")
     fine.status="payment_requested"
-    db.add(Notification(member_id=user.member.id,type="payment_requested",message=f"Payment requested for fine #{fine.id}. A librarian must confirm receipt."))
+    notify_member(db,user.member.id,"payment_requested",f"Payment requested for fine #{fine.id}. A librarian must confirm receipt.")
+    record_audit(db,user,"fine.payment_requested","fine",fine.id)
     db.commit();return RedirectResponse("/?message=Payment+request+sent",303)
 
 @router.get("/reports",response_class=HTMLResponse)

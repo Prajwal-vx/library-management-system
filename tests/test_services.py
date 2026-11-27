@@ -4,7 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import Base
-from app.models import User, Member, Title, Copy, Loan, Reservation
+from app.models import User, Member, Title, Copy, Loan, Reservation, Fine, Payment, AuditLog
 from app.services import calculate_fine, issue_copy, return_loan, renew_loan, reserve_title, RuleViolation
 from app.security import (create_token, current_user, revoke_token,
                           consume_login_attempt, clear_login_attempts, find_user_by_identifier,
@@ -12,6 +12,7 @@ from app.security import (create_token, current_user, revoke_token,
 from fastapi import HTTPException
 from app.schemas.api import MemberIn
 from app.routes.api import create_member
+from app.routes.api import record_fine_payment
 
 @pytest.fixture
 def db():
@@ -126,3 +127,19 @@ def test_duplicate_member_returns_conflict(db):
         create_member(data,actor,session)
     assert error.value.status_code==409
     assert error.value.detail=="Email or member code is already in use"
+
+def test_fine_payment_is_recorded_and_audited(db):
+    session,actor,member,copy=db
+    loan=Loan(copy_id=copy.id,member_id=member.id,issued_by=actor.id,
+              issue_date=date(2025,1,1),due_date=date(2025,1,15),status="returned")
+    session.add(loan);session.flush()
+    fine=Fine(loan_id=loan.id,amount=12.5,status="payment_requested")
+    session.add(fine);session.commit()
+
+    result=record_fine_payment(fine.id,actor,session)
+
+    payment=session.query(Payment).filter_by(fine_id=fine.id).one()
+    event=session.query(AuditLog).filter_by(action="fine.payment_recorded",entity_id=str(fine.id)).one()
+    assert result["status"]=="paid"
+    assert payment.amount==12.5 and payment.received_by==actor.id
+    assert '"payment_id"' in event.details

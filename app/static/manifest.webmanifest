@@ -1,0 +1,12 @@
+{
+  "name": "SMART LIBRARY — Beyond Books. Beyond Boundaries.",
+  "short_name": "SMART LIBRARY",
+  "description": "An intelligent digital library for books, students, librarians, and knowledge.",
+  "start_url": "/books",
+  "display": "standalone",
+  "background_color": "#f7f4ef",
+  "theme_color": "#792b43",
+  "icons": [
+    { "src": "/static/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

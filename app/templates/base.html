@@ -3,9 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="{% block description %}Manage library books, members, loans, returns, and fines with WCBT Library Desk.{% endblock %}">
+    <meta name="description" content="{% block description %}SMART LIBRARY — Beyond Books. Beyond Boundaries. Discover books, connect with knowledge, and manage library services.{% endblock %}">
     <meta name="theme-color" content="#792b43">
-    <title>{% block title %}Library Desk{% endblock %} · WCBT Library</title>
+    <link rel="manifest" href="/static/manifest.webmanifest">
+    <title>{% block title %}SMART LIBRARY{% endblock %} · WCBT</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -48,13 +49,16 @@
         <div class="row g-0">
             <aside class="col-xl-2 sidebar" id="primary-navigation" aria-label="Sidebar">
                 <div class="sidebar-brand-row">
-                    <a class="brand" href="/" aria-label="WCBT Library home" title="Go to home"><span class="brand-logo-frame"><img class="brand-logo" src="/static/wcbt-logo-mark.png" alt=""></span><span class="brand-name">WCBT <small>Library Desk</small></span></a>
+                    <a class="brand" href="/" aria-label="SMART LIBRARY home" title="Go to home"><span class="brand-logo-frame"><img class="brand-logo" src="/static/wcbt-logo-mark.png" alt=""></span><span class="brand-name">SMART LIBRARY<small>WCBT</small></span></a>
                     <button class="btn btn-icon btn-outline-light nav-close" type="button" aria-label="Close navigation menu" title="Close navigation menu"><svg class="nav-icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
                 </div>
                 <nav aria-label="Main navigation">
                     <p class="nav-section-label">Library</p>
                     {{ nav_link('/', 'icon-dashboard' if user.role != 'member' else 'icon-home', 'Dashboard' if user.role != 'member' else 'Home', 'Home') }}
                     {{ nav_link('/books', 'icon-books', 'Books', 'Books') }}
+                    {{ nav_link('/smart-librarian', 'icon-search', 'Smart Librarian', 'Discover') }}
+                    {{ nav_link('/smart-tools', 'icon-user', 'Smart Library Tools', 'My library') }}
+                    {{ nav_link('/account', 'icon-user', 'My account', 'Account') }}
                     {{ nav_link('/reservations', 'icon-reservations', 'Reservations', 'Reservations') }}
                     {% if user.role != 'member' %}
                         <p class="nav-section-label">Manage</p>
@@ -66,7 +70,7 @@
                 </nav>
                 <div class="small account-links">
                     <div class="account-identity">
-                        <span class="account-avatar" aria-hidden="true">{{ (user.name.split()[0][0] ~ user.name.split()[-1][0])|upper }}</span>
+                        {% if user.profile_image_name %}<img class="account-avatar account-avatar-image" src="/account/avatar" alt="">{% else %}<span class="account-avatar" aria-hidden="true">{{ (user.name.split()[0][0] ~ user.name.split()[-1][0])|upper }}</span>{% endif %}
                         <span class="account-meta"><strong>{{ user.name }}</strong><span>{{ user.role|title }}</span></span>
                     </div>
                     <form method="post" action="/logout" class="d-inline">
@@ -80,11 +84,12 @@
                     <div class="d-flex align-items-center gap-3">
                         <button class="btn btn-icon btn-outline-primary mobile-menu-toggle" type="button" aria-controls="primary-navigation" aria-expanded="false" aria-label="Open navigation menu" title="Open navigation menu"><svg class="nav-icon" aria-hidden="true"><use href="#icon-menu"/></svg></button>
                         <div>
-                            <h1 class="h3 mb-1">{% block heading %}Library Desk{% endblock %}</h1>
+                            <h1 class="h3 mb-1">{% block heading %}SMART LIBRARY{% endblock %}</h1>
                             <p class="text-secondary small mb-0">{% block subheading %}Keep your collection in order{% endblock %}</p>
                         </div>
                     </div>
                     <div class="header-actions">
+                        <a class="btn btn-icon btn-outline-secondary header-account" href="/account" aria-label="My account" title="My account"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg></a>
                         <a class="btn btn-icon btn-outline-secondary header-search" href="/books" aria-label="Search books" title="Search books"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg></a>
                         <span class="badge text-bg-light role-badge" title="Signed in as {{ user.role|title }}"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg>{{ user.role|title }}</span>
                         <form method="post" action="/logout" class="d-inline header-signout">
@@ -101,7 +106,7 @@
                 {% block content %}{% endblock %}
             </main>
         </div>
-        <footer class="app-footer">© {{ now().year }} WCBT Library Desk · <a href="/">Home</a> · <a href="/books">Books</a> · <a href="/reservations">Reservations</a><span class="d-none d-sm-inline"> · Learn, Innovate, Lead</span></footer>
+        <footer class="app-footer"><strong>SMART LIBRARY</strong> · Beyond Books. Beyond Boundaries. · © {{ now().year }} WCBT · <a href="/">Home</a> · <a href="/books">Books</a> · <a href="/reservations">Reservations</a></footer>
     </div>
 
     <nav class="mobile-bottom-nav" aria-label="Quick navigation">

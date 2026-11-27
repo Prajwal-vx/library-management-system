@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Literal
 
 class TitleIn(BaseModel):
     title: str = Field(min_length=1, max_length=250)
@@ -8,6 +9,7 @@ class TitleIn(BaseModel):
     edition: str | None = None
     publisher: str | None = None
     published_year: int | None = Field(default=None, ge=1000, le=2200)
+    reading_level: Literal["all_levels", "beginner", "intermediate", "advanced"] = "all_levels"
     description: str | None = None
 
 class CopyIn(BaseModel):

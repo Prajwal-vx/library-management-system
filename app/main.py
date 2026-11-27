@@ -5,12 +5,12 @@ from alembic.script import ScriptDirectory
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.config import settings
 from app.database import engine
-from app.routes import api, web
+from app.routes import api, smart, web
 from app.routes.common import templates
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -18,10 +18,17 @@ from sqlalchemy.exc import SQLAlchemyError
 _alembic_config = AlembicConfig(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
 _schema_head = ScriptDirectory.from_config(_alembic_config).get_current_head()
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
-app = FastAPI(title="Library Management System", version="1.0.0", description="Library catalogue, membership, and circulation API.")
+app = FastAPI(title="SMART LIBRARY", version="1.0.0", description="Beyond Books. Beyond Boundaries. An intelligent digital library for students and library staff.")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.include_router(web.router)
 app.include_router(api.router)
+app.include_router(smart.router)
+
+@app.get("/service-worker.js", include_in_schema=False)
+def service_worker():
+    return FileResponse(Path(__file__).resolve().parent / "static" / "service-worker.js",
+                        media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
 
 @app.middleware("http")
 async def protect_cookie_mutations(request: Request, call_next):
@@ -44,6 +51,8 @@ async def protect_cookie_mutations(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.cookies.get("lms_token") or request.headers.get("Authorization"):
+        response.headers.setdefault("Cache-Control", "private, no-store")
     if request.url.path in {"/login", "/api/auth/token"}:
         response.headers["Cache-Control"] = "no-store"
         response.headers["Pragma"] = "no-cache"

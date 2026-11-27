@@ -1,0 +1,19 @@
+{
+  "name": "Shelfwise · WCBT Library",
+  "short_name": "Shelfwise",
+  "description": "Library management workspace with an offline-friendly catalogue and circulation tools.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f5ef",
+  "theme_color": "#0f766e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
