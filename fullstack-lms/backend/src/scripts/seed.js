@@ -2,7 +2,11 @@ import { pool } from '../db/pool.js';
 import { hashPassword } from '../utils/password.js';
 import * as bookModel from '../models/book.model.js';
 
-const seedPassword = process.env.SEED_PASSWORD || 'Library@123';
+const seedPassword = process.env.SEED_PASSWORD;
+
+if (!seedPassword || seedPassword.length < 12) {
+  throw new Error('Set SEED_PASSWORD to a unique password of at least 12 characters before seeding.');
+}
 
 async function ensureUser({ name, email, studentId, role, password }) {
   const [existing] = await pool.execute('SELECT id FROM users WHERE email = ?', [email]);
@@ -307,8 +311,7 @@ try {
   await ensureDemoLoans(memberId, cleanCodeId, adminUserId);
 
   console.log('Seed complete.');
-  console.log('Demo login password:', seedPassword);
-  console.log('Accounts: admin@wcbt.edu, librarian@wcbt.edu, faculty@wcbt.edu, member@wcbt.edu');
+  console.log('Seed account passwords were supplied through SEED_PASSWORD.');
 } catch (error) {
   console.error('Seed failed:', error);
   process.exitCode = 1;

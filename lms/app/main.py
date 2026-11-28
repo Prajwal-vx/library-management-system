@@ -13,6 +13,11 @@ from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, String, Text,
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
+_session_secret = os.getenv("LMS_SECRET_KEY", "local-only-change-this-secret")
+_production = os.getenv("NODE_ENV", "").lower() == "production"
+if _production and (not os.getenv("LMS_SECRET_KEY") or len(_session_secret) < 32):
+    raise RuntimeError("Production requires LMS_SECRET_KEY to be explicitly set to at least 32 characters.")
+
 ROOT = Path(__file__).resolve().parents[1]
 UPLOADS = ROOT / "private_uploads"
 UPLOADS.mkdir(exist_ok=True)
@@ -80,7 +85,7 @@ class Notice(Base):
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="Learnwell LMS")
-app.add_middleware(SessionMiddleware, secret_key=os.getenv("LMS_SECRET_KEY", "local-only-change-this-secret"), session_cookie="learnwell_session", same_site="lax", https_only=False)
+app.add_middleware(SessionMiddleware, secret_key=_session_secret, session_cookie="learnwell_session", same_site="lax", https_only=_production)
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
 @app.middleware("http")

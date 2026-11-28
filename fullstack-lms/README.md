@@ -90,7 +90,7 @@ CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
 API base URL: `http://localhost:4000/api`
 Health check: `GET http://localhost:4000/api/health`
 
-Default demo accounts (password `Library@123` unless `SEED_PASSWORD` is set):
+The seed creates initial staff and member accounts. Set `SEED_PASSWORD` to a unique password of at least 12 characters before running it, then sign in and change the initial passwords before inviting real users. The application does not publish sample credentials in the login screen.
 
 | Email | Role |
 | --- | --- |
@@ -99,7 +99,9 @@ Default demo accounts (password `Library@123` unless `SEED_PASSWORD` is set):
 | `faculty@wcbt.edu` | Faculty (course-pack author) |
 | `member@wcbt.edu` | Member (student ID `WCBT-1001`) |
 
-The seed also creates four located shelves, books with discovery metadata, a starter reading challenge, a welcome notice, demo reading streaks/badges, a wishlist, a course pack, a donated book listing, a sample review, and an active loan with smart due reminders.
+The seed also creates four located shelves, sample catalogue and discovery data, a starter reading challenge, a welcome notice, reading streaks/badges, a wishlist, a course pack, a donated book listing, a sample review, and an active loan with smart due reminders. Treat these as development data; review/remove them before loading production records.
+
+For production, use a dedicated least-privilege MySQL account, a database password, a `JWT_SECRET` with at least 32 characters, and only the real HTTPS frontend origin(s) in `CORS_ORIGIN`. Production startup rejects the development JWT fallback, a root/empty-password database setup, and localhost CORS origins. Keep the seed password out of committed files and shell history; do not run the seed command against a populated production database.
 
 ### 3. Configure and run the frontend
 
@@ -139,6 +141,8 @@ npm test
 ```
 
 The suite uses `node:test` and covers role boundaries plus pure policy helpers for the advanced modules. It does not require a running MySQL server.
+
+See [the production readiness audit](../docs/PRODUCTION_READINESS.md) for verified checks and release blockers.
 
 ---
 

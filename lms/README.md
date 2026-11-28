@@ -25,4 +25,4 @@ From the workspace root, install the root project dependencies if needed, then:
 
 The first command prompts for an administrator name, email, and password. Open <http://127.0.0.1:8000>.
 
-The LMS uses its own `lms/lms.db` database and `lms/private_uploads/` folder. Set `LMS_SECRET_KEY` before deployment. Do not expose this development server directly to the internet.
+The LMS uses its own `lms/lms.db` database and `lms/private_uploads/` folder. Production startup requires an explicit `LMS_SECRET_KEY` of at least 32 characters and sets the session cookie Secure flag when `NODE_ENV=production`. The app currently creates SQLite tables at import and has no versioned migration or hosting/backup configuration; treat it as a local MVP and do not expose it directly to the internet.
