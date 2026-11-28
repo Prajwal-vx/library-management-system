@@ -5,6 +5,7 @@ import { logAudit } from '../utils/audit.js';
 import { toDbDateTime } from '../utils/dates.js';
 import * as fineModel from '../models/fine.model.js';
 import { accrueAllLateFines } from '../services/fine.service.js';
+import { logStaffSensitiveRead, logStaffSensitiveReads } from '../utils/sensitive-access.js';
 
 const isStaff = (user) => ['admin', 'librarian'].includes(user.role);
 
@@ -30,6 +31,14 @@ export const list = asyncHandler(async (req, res) => {
     fineModel.listFines(filters, { limit, offset }, memberId),
     fineModel.countFines(filters, memberId)
   ]);
+  await logStaffSensitiveReads({
+    user: req.user,
+    rows: fines,
+    recordType: 'fines',
+    endpoint: req.originalUrl,
+    reason: req.query.reason,
+    ip: req.ip
+  });
   sendSuccess(res, fines, 200, { pagination: buildPagination(page, limit, total) });
 });
 
@@ -37,6 +46,14 @@ export const get = asyncHandler(async (req, res) => {
   const fine = await fineModel.findById(req.params.id);
   if (!fine) throw notFound('Fine not found');
   assertCanAccessFine(req.user, fine);
+  await logStaffSensitiveRead({
+    user: req.user,
+    record: fine,
+    recordType: 'fines',
+    endpoint: req.originalUrl,
+    reason: req.query.reason,
+    ip: req.ip
+  });
   sendSuccess(res, fine);
 });
 

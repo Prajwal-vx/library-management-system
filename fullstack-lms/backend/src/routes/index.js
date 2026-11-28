@@ -113,6 +113,8 @@ router.use('/events', eventRoutes);
 router.use('/helpdesk', helpdeskRoutes);
 router.use('/interlibrary', interlibraryRoutes);
 router.use('/inventory-audits', inventoryAuditRoutes);
+// Alias kept for the singular page label used in early integration notes.
+router.use('/inventory-audit', inventoryAuditRoutes);
 router.use('/kiosk', kioskRoutes);
 router.use('/occupancy', occupancyRoutes);
 router.use('/privacy', privacyRoutes);

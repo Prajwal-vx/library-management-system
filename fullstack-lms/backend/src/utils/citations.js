@@ -70,8 +70,19 @@ function joinAuthors(value, style) {
   return `${rest.join(', ')} and ${last}`;
 }
 
+function verifiedFieldsFor(source) {
+  if (!Array.isArray(source?.verified_fields)) return null;
+  return source.verified_fields.map(normalizeField);
+}
+
+function canUse(source, field) {
+  if (!hasValue(source?.[field])) return false;
+  const verified = verifiedFieldsFor(source);
+  return !verified || verified.includes(field);
+}
+
 function doiSuffix(source) {
-  if (!hasValue(source.doi)) return '';
+  if (!canUse(source, 'doi')) return '';
   const doi = String(source.doi).trim();
   return /^https?:\/\//i.test(doi) ? doi : `https://doi.org/${doi}`;
 }
@@ -138,16 +149,16 @@ function formatCitation(source, style, type) {
 
   const withExtras = (base) => {
     const doi = doiSuffix(source);
-    const url = hasValue(source.url) ? String(source.url).trim() : '';
+    const url = canUse(source, 'url') ? String(source.url).trim() : '';
     const additions = [doi, url && doi !== url ? url : ''].filter(Boolean);
     return additions.length ? `${base} ${additions.join(' ')}` : base;
   };
 
   if (type === 'article') {
     const journal = String(source.journal).trim();
-    const volume = hasValue(source.volume) ? String(source.volume).trim() : '';
-    const issue = hasValue(source.issue) ? String(source.issue).trim() : '';
-    const pages = hasValue(source.pages) ? String(source.pages).trim() : '';
+    const volume = canUse(source, 'volume') ? String(source.volume).trim() : '';
+    const issue = canUse(source, 'issue') ? String(source.issue).trim() : '';
+    const pages = canUse(source, 'pages') ? String(source.pages).trim() : '';
 
     if (style === 'apa') {
       const container = `${journal}${volume ? `, ${volume}` : ''}${issue ? `(${issue})` : ''}${pages ? `, ${pages}` : ''}.`;
@@ -160,7 +171,7 @@ function formatCitation(source, style, type) {
   }
 
   if (type === 'web') {
-    const url = String(source.url).trim();
+    const url = canUse(source, 'url') ? String(source.url).trim() : '';
     const doi = doiSuffix(source);
     const extra = doi ? ` ${doi}` : '';
     if (style === 'apa') return `${authors} (${year}). ${title}. ${url}${extra}`;
@@ -291,19 +302,24 @@ export function evaluateSharingPolicy({
 export function buildCitation(source, style = 'apa') {
   const check = validateCitationMetadata(source, style);
   if (!check.ok) return check;
+  const usedFields = new Set([
+    'authors',
+    'title',
+    'publication_year',
+    ...REQUIRED_FIELDS[check.type][check.style]
+  ]);
+  if (canUse(source, 'doi')) usedFields.add('doi');
+  if (canUse(source, 'url')) usedFields.add('url');
+  if (check.type === 'article') {
+    if (canUse(source, 'volume')) usedFields.add('volume');
+    if (canUse(source, 'issue')) usedFields.add('issue');
+    if (canUse(source, 'pages')) usedFields.add('pages');
+  }
   return {
     ok: true,
     status: 'ok',
     style: check.style,
     citation: formatCitation(source, check.style, check.type),
-    used_fields: [...new Set([
-      'authors',
-      'title',
-      'publication_year',
-      ...REQUIRED_FIELDS[check.type][check.style],
-      ...(hasValue(source.doi) ? ['doi'] : []),
-      ...(hasValue(source.url) ? ['url'] : []),
-      ...(hasValue(source.pages) ? ['pages'] : [])
-    ])]
+    used_fields: [...usedFields]
   };
 }

@@ -6,6 +6,7 @@ import { hashPassword } from '../utils/password.js';
 import { logAudit } from '../utils/audit.js';
 import * as userModel from '../models/user.model.js';
 import * as memberModel from '../models/member.model.js';
+import { logStaffSensitiveRead } from '../utils/sensitive-access.js';
 
 export const list = asyncHandler(async (req, res) => {
   const { page, limit, offset } = parsePagination(req.query);
@@ -81,5 +82,15 @@ export const deactivate = asyncHandler(async (req, res) => {
 export const history = asyncHandler(async (req, res) => {
   const member = await memberModel.findById(req.params.id);
   if (!member) throw notFound('Member not found');
-  sendSuccess(res, await memberModel.getBorrowingHistory(member.id));
+  const rows = await memberModel.getBorrowingHistory(member.id);
+  await logStaffSensitiveRead({
+    user: req.user,
+    record: { member_id: member.id },
+    recordType: 'loans',
+    endpoint: req.originalUrl,
+    reason: req.query.reason,
+    recordCount: Array.isArray(rows) ? rows.length : 0,
+    ip: req.ip
+  });
+  sendSuccess(res, rows);
 });

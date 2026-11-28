@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Modal from '../components/Modal.jsx';
-import { EmptyState, ErrorState, Field, PageHeader, Spinner, StatCard, StatusBadge } from '../components/ui.jsx';
+import { ErrorState, Field, PageHeader, Spinner, StatCard, StatusBadge } from '../components/ui.jsx';
 import { formatDate, titleCase } from '../utils/format.js';
 
 const ACADEMIC_ROLES = ['admin', 'librarian', 'faculty'];

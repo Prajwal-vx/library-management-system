@@ -1,5 +1,5 @@
 import { asyncHandler } from '../utils/async-handler.js';
-import { buildPagination, sendSuccess } from '../utils/response.js';
+import { sendSuccess } from '../utils/response.js';
 import { toCsv } from '../utils/csv.js';
 import * as occupancyService from '../services/occupancy.service.js';
 

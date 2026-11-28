@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Accessibility,
+  Accessibility as AccessibilityIcon,
   BookOpen,
   CheckCircle2,
   FileText,
@@ -300,7 +300,7 @@ export default function Accessibility() {
 
       <div style={previewStyle} className="rounded-2xl p-1 transition-all">
         <section className="mb-5 grid gap-4 sm:grid-cols-3" aria-label="Accessibility summary">
-          <StatCard label="Font scale" value={`${Number(draft.font_scale) || 100}%`} icon={Accessibility} tone="brand" hint="100–200%" />
+          <StatCard label="Font scale" value={`${Number(draft.font_scale) || 100}%`} icon={AccessibilityIcon} tone="brand" hint="100–200%" />
           <StatCard label="Contrast" value={titleCase(draft.contrast)} icon={CheckCircle2} tone={draft.contrast === 'high' ? 'green' : 'slate'} hint={draft.contrast === 'high' ? 'High contrast preview on' : 'Standard contrast'} />
           <StatCard label="Speech" value={ttsSupported ? (draft.tts_enabled ? 'Enabled' : 'Available') : 'Unsupported'} icon={Volume2} tone={ttsSupported ? 'blue' : 'slate'} hint={ttsSupported ? 'Browser text-to-speech' : 'Feature not detected'} />
         </section>
@@ -308,7 +308,7 @@ export default function Accessibility() {
         <div className="grid gap-5 xl:grid-cols-2">
           <section className="surface-card p-5" aria-labelledby="a11y-preferences-heading">
             <h2 id="a11y-preferences-heading" className="flex items-center gap-2 text-base font-bold text-ink-900">
-              <Accessibility size={18} className="text-brand-700" aria-hidden="true" />
+              <AccessibilityIcon size={18} className="text-brand-700" aria-hidden="true" />
               Reading preferences
             </h2>
             <p className="mt-1 text-xs text-ink-500">Changes preview immediately here and are saved to your account.</p>

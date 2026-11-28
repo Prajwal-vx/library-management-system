@@ -67,7 +67,7 @@ export default function Courses() {
       setCourses(rowsOf(unwrap(coursePayload)));
       const books = unwrap(booksPayload);
       setMyBooks(rowsOf(books));
-      setSummary(books?.summary || { total: 0, completed: 0, available: 0, completion_percent: 0 });
+      setSummary(booksPayload?.summary || { total: 0, completed: 0, available: 0, completion_percent: 0 });
       setPrograms(rowsOf(unwrap(programPayload)));
     } catch (requestError) {
       setError(requestError.message);

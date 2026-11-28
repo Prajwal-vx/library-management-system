@@ -111,3 +111,48 @@ test('unsupported styles are rejected explicitly', () => {
   assert.equal(result.status, 'invalid_style');
   assert.deepEqual(result.missing_fields, []);
 });
+
+test('unverified DOI and URL are never appended to an otherwise valid citation', () => {
+  const source = {
+    ...completeBook,
+    doi: '10.1234/example',
+    url: 'https://example.test/book',
+    verified_fields: ['authors', 'title', 'publication_year', 'publisher']
+  };
+  const result = buildCitation(source, 'apa');
+  assert.equal(result.ok, true);
+  assert.ok(!result.citation.includes('10.1234'));
+  assert.ok(!result.citation.includes('example.test'));
+  assert.ok(!result.used_fields.includes('doi'));
+  assert.ok(!result.used_fields.includes('url'));
+});
+
+test('a verified DOI is appended and reported as a used field', () => {
+  const source = {
+    ...completeBook,
+    doi: '10.1234/example',
+    verified_fields: ['authors', 'title', 'publication_year', 'publisher', 'doi']
+  };
+  const result = buildCitation(source, 'apa');
+  assert.equal(result.ok, true);
+  assert.match(result.citation, /https:\/\/doi\.org\/10\.1234\/example/);
+  assert.ok(result.used_fields.includes('doi'));
+});
+
+test('optional pages are omitted when they are present but unverified', () => {
+  const source = {
+    source_type: 'article',
+    authors: 'Doe, Jane',
+    title: 'Article Title',
+    publication_year: 2019,
+    journal: 'Journal of Tests',
+    volume: '12',
+    pages: '10-20',
+    metadata_verified: true,
+    verified_fields: ['authors', 'title', 'publication_year', 'journal', 'volume']
+  };
+  const result = buildCitation(source, 'apa');
+  assert.equal(result.ok, true);
+  assert.ok(!result.citation.includes('10-20'));
+  assert.ok(!result.used_fields.includes('pages'));
+});

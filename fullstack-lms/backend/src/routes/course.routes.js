@@ -20,7 +20,7 @@ router.post('/programs', protect, requireAcademic, validate(programRules), contr
 
 // Specific member routes are declared before /:id.
 router.get('/me/books', protect, controller.myBooks);
-router.patch('/progress/:bookId', protect, validate(bookIdParam), controller.updateProgress);
+router.patch('/progress/:bookId', protect, validate([...bookIdParam, ...progressRules]), controller.updateProgress);
 
 router.get('/', protect, validate(courseQueryRules), controller.list);
 router.post('/', protect, requireAcademic, validate(courseRules), controller.create);

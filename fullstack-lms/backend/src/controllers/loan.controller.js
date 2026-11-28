@@ -3,6 +3,7 @@ import { badRequest, notFound } from '../utils/errors.js';
 import { buildPagination, parsePagination, sendSuccess } from '../utils/response.js';
 import * as loanModel from '../models/loan.model.js';
 import * as loanService from '../services/loan.service.js';
+import { logStaffSensitiveRead, logStaffSensitiveReads } from '../utils/sensitive-access.js';
 
 const intOrUndefined = (value) => {
   const number = Number.parseInt(value, 10);
@@ -24,6 +25,14 @@ export const list = asyncHandler(async (req, res) => {
     loanModel.listLoans(filters, { limit, offset }),
     loanModel.countLoans(filters)
   ]);
+  await logStaffSensitiveReads({
+    user: req.user,
+    rows: loans,
+    recordType: 'loans',
+    endpoint: req.originalUrl,
+    reason: req.query.reason,
+    ip: req.ip
+  });
   sendSuccess(res, loans, 200, { pagination: buildPagination(page, limit, total) });
 });
 
@@ -31,6 +40,14 @@ export const get = asyncHandler(async (req, res) => {
   const loan = await loanModel.findById(req.params.id);
   if (!loan) throw notFound('Loan not found');
   loanService.assertCanAccessLoan(req.user, loan);
+  await logStaffSensitiveRead({
+    user: req.user,
+    record: loan,
+    recordType: 'loans',
+    endpoint: req.originalUrl,
+    reason: req.query.reason,
+    ip: req.ip
+  });
   sendSuccess(res, loan);
 });
 

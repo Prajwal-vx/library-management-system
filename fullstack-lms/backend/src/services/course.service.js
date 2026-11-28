@@ -1,4 +1,4 @@
-import { withTransaction } from '../db/pool.js';
+import { pool, withTransaction } from '../db/pool.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { logAudit } from '../utils/audit.js';
 import { isAcademicRole } from '../middleware/roles.js';
@@ -36,15 +36,15 @@ export function list(filters = {}, pagination = { limit: 20, offset: 0 }) {
   ]).then(([rows, total]) => ({ rows, total }));
 }
 
-export async function detail(id, userId) {
-  const course = await courseModel.findCourse(id);
+export async function detail(id, userId, connection = pool) {
+  const course = await courseModel.findCourse(id, connection);
   if (!course) throw notFound('Course not found');
   if (course.status !== 'active') throw notFound('Course is not active');
   const [readingLists, books] = await Promise.all([
-    courseModel.listCourseLists(id, userId),
-    courseModel.booksForUser(userId, id)
+    courseModel.listCourseLists(id, userId, connection),
+    courseModel.booksForUser(userId, id, connection)
   ]);
-  return { ...course, reading_lists: readingLists, summary: progressSummary(books) };
+  return { ...course, reading_lists: readingLists, summary: summarizeReadingProgress(books) };
 }
 
 export function createCourse({ programId, code, title, description, semester, credits, status, userId, ip = null }) {
@@ -73,7 +73,7 @@ export function createCourse({ programId, code, title, description, semester, cr
       details: { code, title, semester, programId },
       ip
     });
-    return detail(id, userId);
+    return detail(id, userId, connection);
   });
 }
 

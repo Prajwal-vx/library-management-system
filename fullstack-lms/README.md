@@ -2,7 +2,7 @@
 
 This is a new, separately scaffolded implementation of the LMS. The original Python/FastAPI application in the repository root is untouched.
 
-> **Status:** MySQL schema, Express REST API, React/Tailwind SPA, the 14 differentiator features, and 13 additional unique smart-library features are implemented. The schema has not been executed against a live MySQL server in this environment; run `mysql -u root -p < db/schema.sql` in your environment before starting the API.
+> **Status:** MySQL schema, Express REST API, React/Tailwind SPA, the 14 differentiator features, 13 smart-library features, and 15 advanced academic/operations modules are implemented. The advanced module report is in [ADVANCED_MODULES.md](./ADVANCED_MODULES.md). The base schema has not been executed against a live MySQL server in this environment; load `db/schema.sql`, then run `npm run migrate` in your environment before starting the API.
 
 ---
 
@@ -11,7 +11,9 @@ This is a new, separately scaffolded implementation of the LMS. The original Pyt
 ```text
 fullstack-lms/
 ├── db/
-│   └── schema.sql                 # MySQL 8 schema, tables, views, triggers, settings
+│   ├── schema.sql                 # MySQL 8 base schema, views, triggers, settings
+│   └── migrations/                # Versioned advanced-module migrations
+├── ADVANCED_MODULES.md            # 15-module implementation report
 ├── backend/
 │   ├── .env.example
 │   ├── package.json
@@ -265,6 +267,28 @@ Advanced modules add a `faculty` role. Faculty may author course reading lists, 
 | Heatmap | `heatmap_snapshots` |
 | Preferences | `user_preferences` |
 
+### Advanced module tables
+
+Applied by `db/migrations/*.sql` after the base schema:
+
+| Feature | Tables |
+| --- | --- |
+| Courses | `academic_programs`, `courses`, `course_enrollments`, `course_reading_assignments`, `reading_progress`, extended `reading_lists` |
+| Research | `research_projects`, `research_sources`, `research_notes`, `research_bookmarks` |
+| Inter-library | `institutions`, `library_branches`, `consortium_memberships`, `lending_policies`, `resource_sharing_requests`, `resource_transfers` |
+| Kiosk | `kiosk_terminals`, `kiosk_sessions`, `kiosk_transactions`, `kiosk_errors` |
+| Inventory audit | `inventory_audits`, `inventory_scan_lines`, `inventory_findings` |
+| Digital resources | `digital_resources`, `digital_licenses`, `digital_access_grants`, `digital_viewer_sessions` |
+| Acquisitions | `suppliers`, `acquisition_budgets`, `acquisition_requests`, `purchase_orders`, `purchase_order_items`, `receiving_records` |
+| Equipment | `equipment_categories`, `equipment_assets`, `equipment_loans` |
+| Events | `events`, `event_registrations`, `event_announcements` |
+| Helpdesk | `helpdesk_tickets`, `helpdesk_comments`, `helpdesk_assignments` |
+| Appeals | `renewal_requests`, `fine_appeals` |
+| Accessibility | `accessibility_preferences`, `accessible_formats` |
+| Occupancy | `occupancy_snapshots`, `occupancy_sensor_readings` |
+| Donations | `donation_offers`, `donation_inspections`, `exchange_transactions`, `donated_inventory` |
+| Privacy | `reading_history_visibility`, `data_retention_policies`, `data_deletion_requests`, `sensitive_access_logs` |
+
 Key design points:
 
 - Books are soft-retired with `books.is_active`; circulation history is preserved.
@@ -385,6 +409,28 @@ Base: `/api`. Protected routes require `Authorization: Bearer <token>`.
 | Heatmap | `GET /heatmap`, `POST /heatmap/snapshot` |
 | Preferences | `GET /preferences`, `PUT /preferences` |
 
+### Advanced academic & operations APIs
+
+Full endpoint/role detail is in [ADVANCED_MODULES.md](./ADVANCED_MODULES.md).
+
+| Feature | Endpoints |
+| --- | --- |
+| Course reading lists | `GET/POST /courses`, `GET/POST /courses/programs`, `GET /courses/me/books`, `POST /courses/:id/enroll`, `POST /courses/:id/reading-list`, `GET /courses/:id`, `GET /courses/:id/progress`, `PATCH /courses/progress/:bookId` |
+| Research workspace | `GET/POST /research/projects`, `GET/POST /research/sources`, `PATCH /research/sources/:sourceId/verify`, `GET/POST /research/notes`, `GET/POST /research/bookmarks`, `GET /research/citations/:sourceId`, `POST /research/citations/export` |
+| Inter-library sharing | `GET/POST /interlibrary/institutions`, `GET/POST /interlibrary/branches`, `GET/POST /interlibrary/memberships`, `GET/POST /interlibrary/policies`, `GET/POST /interlibrary/requests`, `POST /interlibrary/requests/:id/decide`, `/transfer`, `/return` |
+| Self-service kiosk | `GET /kiosk/terminals`, `POST /kiosk/sessions`, `POST /kiosk/sessions/:id/close`, `POST /kiosk/issue`, `POST /kiosk/return`, `GET /kiosk/transactions`, `GET /kiosk/errors` |
+| Inventory audit | `GET/POST /inventory-audits`, `GET /inventory-audits/:id`, `POST /inventory-audits/:id/scans`, `POST /inventory-audits/:id/analyze`, `GET /inventory-audits/:id/findings`, `POST /inventory-audits/findings/:id/verify`, `GET /inventory-audits/:id/report.csv` |
+| Digital resources | `GET/POST /digital-resources`, `GET /digital-resources/:id`, `GET /digital-resources/:id/viewer`, `POST /digital-resources/:id/license`, `POST /digital-resources/:id/access`, `POST /digital-resources/sessions/:id/close` |
+| Acquisitions | `GET/POST /acquisitions/suggestions`, `GET /acquisitions/requests`, `POST /acquisitions/requests/:id/review`, `/approve`, `GET/POST /acquisitions/suppliers`, `GET/POST /acquisitions/budgets`, `GET/POST /acquisitions/purchase-orders`, `GET/POST /acquisitions/receiving`, `GET /acquisitions/report`, `GET /acquisitions/report.csv` |
+| Equipment lending | `GET/POST /equipment/categories`, `GET/POST /equipment/assets`, `GET /equipment/assets/:id/history`, `POST /equipment/assets/:id/issue`, `GET /equipment/loans`, `POST /equipment/loans/:id/return`, `GET /equipment/overdue` |
+| Events & workshops | `GET/POST /events`, `GET /events/:id`, `POST /events/:id/register`, `POST /events/:id/attendance`, `GET/POST /events/:id/announcements`, `GET /events/:id/report`, `GET /events/:id/report.csv` |
+| Helpdesk | `GET /helpdesk/categories`, `GET/POST /helpdesk/tickets`, `GET /helpdesk/tickets/:id`, `POST /helpdesk/tickets/:id/comments`, `POST /helpdesk/tickets/:id/assign`, `PATCH /helpdesk/tickets/:id/status` |
+| Renewal & fine appeals | `GET /appeals/policy`, `GET/POST /appeals/renewals`, `GET/POST /appeals/fines`, `POST /appeals/renewals/:id/decide`, `POST /appeals/fines/:id/decide` |
+| Accessibility | `GET/PUT /accessibility/preferences`, `GET/POST /accessibility/formats` |
+| Occupancy | `GET /occupancy`, `GET /occupancy/report.csv`, `GET /occupancy/:roomId`, `POST /occupancy/check-in`, `POST /occupancy/sensors`, `POST /occupancy/snapshots` |
+| Donations | `GET/POST /donations/offers`, `GET /donations/inspections`, `POST /donations/offers/:id/inspect`, `/decide`, `/add-inventory`, `POST /donations/exchange`, `GET /donations/inventory` |
+| Privacy governance | `GET/PUT /privacy/visibility`, `GET/POST /privacy/policies`, `GET/POST /privacy/deletion-requests`, `POST /privacy/deletion-requests/:id/decide`, `POST /privacy/sensitive-access`, `GET /privacy/sensitive-access` |
+
 ---
 
 ## 6. Frontend pages and the 27-feature suite
@@ -424,6 +470,27 @@ Base: `/api`. Protected routes require `Authorization: Bearer <token>`.
 | 12 | Popularity Heatmap | `/heatmap` | Category/book demand scores, reservation and wishlist signals, buy-more suggestions. |
 | 13 | Dark Mode & Language | `/settings` | Light/dark theme and English/Spanish labels persisted to `user_preferences`. |
 
+### 15 advanced academic & operations modules
+
+| Module | Page | Summary |
+| --- | --- | --- |
+| Course reading lists | `/courses` | Programs, enrollments, required/recommended assignments, availability and completion. |
+| Research workspace | `/research` | Projects, sources, notes, bookmarks, verified APA/MLA/IEEE citations. |
+| Inter-library sharing | `/interlibrary` | Institutions, branches, policies, borrowing requests, transfers, returns. |
+| Self-service kiosk | `/kiosk` | Staff kiosk sessions, QR/RFID-assisted issue/return, transaction and error logs. |
+| Inventory audit | `/inventory-audit` | Batch shelf scanning, missing/misplaced/duplicate/category findings, verification, CSV. |
+| Digital resources | `/digital-resources` | Licensed metadata, access grants, expiry/concurrency checks, viewer sessions. |
+| Acquisitions | `/acquisitions` | Suggestions, approval, suppliers, budgets, purchase orders, receiving, catalog creation. |
+| Equipment lending | `/equipment` | Asset condition, availability, issue/return, due dates and overdue states. |
+| Events & workshops | `/events` | Registration, attendance, capacity/waitlist, announcements, participation reports. |
+| Helpdesk | `/helpdesk` | Tickets, categories, priorities, assignment, comments, resolution tracking. |
+| Renewals & appeals | `/appeals` | Policy-based renewal and fine disputes with staff decisions and explanations. |
+| Accessibility | `/accessibility` | Font/contrast/TTS/keyboard preferences and accessible-format metadata. |
+| Occupancy | `/occupancy` | Privacy-safe aggregate study-area availability with estimated flags. |
+| Donations | `/donations` | Donation offers, inspection/approval, exchanges, separate donation inventory. |
+| Privacy | `/privacy` | Visibility choices, retention/deletion requests, sensitive-access audit trail. |
+| Module directory | `/advanced` | Role-aware index of all advanced modules with priority labels. |
+
 Base pages: `/dashboard`, `/books`, `/members`, `/loans`, `/my-loans`, `/reservations`, `/fines`, `/reports`, `/users`, plus login/register/forgot-password.
 
 ---
@@ -443,7 +510,9 @@ Base pages: `/dashboard`, `/books`, `/members`, `/loans`, `/my-loans`, `/reserva
 ## 8. Verification performed
 
 - Backend: all JavaScript source files pass `node --check`; the app module imports successfully with a test `JWT_SECRET`; unknown routes return structured 404 and protected routes return structured 401.
-- Frontend: `npm run build` completes successfully, including all base pages, 14 differentiators, and 13 smart-library feature pages.
+- Tests: `npm test` passes 88/88 `node:test` cases, covering role boundaries and pure policy helpers for all 15 advanced modules.
+- Frontend: `npm run build` completes successfully, including all base pages, 14 differentiators, 13 smart-library feature pages, and 15 advanced module pages.
+- Live MySQL migration/HTTP workflow and hardware/external-service integrations were not exercised here; see [ADVANCED_MODULES.md](./ADVANCED_MODULES.md).
 - No commits or pushes were made.
 
 To verify after changes:
@@ -451,6 +520,8 @@ To verify after changes:
 ```bash
 cd backend
 node --check src/app.js
+npm test
+npm run migrate
 npm run dev
 
 cd ../frontend

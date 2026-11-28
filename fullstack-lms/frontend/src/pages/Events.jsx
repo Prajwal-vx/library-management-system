@@ -293,15 +293,15 @@ export default function Events() {
     ? myRegistration
     : null;
 
-  const registrationLabel = (row) => {
-    if (myActiveRegistration?.status === 'waitlisted') return 'On waitlist';
-    if (myActiveRegistration) return 'Registered';
+  const registrationLabel = (row, includeMine = false) => {
+    if (includeMine && myActiveRegistration?.status === 'waitlisted') return 'On waitlist';
+    if (includeMine && myActiveRegistration) return 'Registered';
     if (row?.capacity_status === 'waitlist') return 'Join waitlist';
     return 'Register';
   };
 
-  const registrationDisabled = (row) => {
-    if (registeringId || myActiveRegistration) return true;
+  const registrationDisabled = (row, includeMine = false) => {
+    if (registeringId || (includeMine && myActiveRegistration)) return true;
     if (row?.status !== 'published') return true;
     return !['open', 'waitlist'].includes(row?.capacity_status);
   };
@@ -680,11 +680,11 @@ export default function Events() {
                 <button
                   type="button"
                   className="btn-primary"
-                  disabled={registrationDisabled(detail.event)}
+                  disabled={registrationDisabled(detail.event, true)}
                   onClick={() => register(detail.event)}
                 >
                   {registeringId === detail.event.id && <Spinner size={15} />}
-                  {registrationLabel(detail.event)}
+                  {registrationLabel(detail.event, true)}
                 </button>
               )}
               {myActiveRegistration && (
