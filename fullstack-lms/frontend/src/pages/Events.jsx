@@ -781,30 +781,32 @@ export default function Events() {
               </div>
             )}
 
-            <section>
-              <h3 className="mb-3 text-sm font-bold text-ink-900">Registrations</h3>
-              <DataTable
-                columns={[
-                  { key: 'user_name', label: 'Participant', render: (row) => (
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink-800">{row.user_name}</p>
-                      <p className="text-xs text-ink-500">{row.user_email}</p>
-                      {row.membership_no && <p className="font-mono text-xs text-ink-400">{row.membership_no}</p>}
-                    </div>
-                  ) },
-                  { key: 'user_role', label: 'Role', render: (row) => <StatusBadge status={row.user_role} /> },
-                  { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-                  { key: 'registered_at', label: 'Registered', render: (row) => formatDateTime(row.registered_at) },
-                  { key: 'attended_at', label: 'Attended', render: (row) => formatDateTime(row.attended_at) }
-                ]}
-                rows={detail.registrations || []}
-                loading={false}
-                emptyTitle="No registrations yet"
-                emptyDescription="Participants will appear here once they register."
-                emptyIcon={Users}
-                dense
-              />
-            </section>
+            {isStaff && (
+              <section>
+                <h3 className="mb-3 text-sm font-bold text-ink-900">Registrations</h3>
+                <DataTable
+                  columns={[
+                    { key: 'user_name', label: 'Participant', render: (row) => (
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink-800">{row.user_name}</p>
+                        <p className="text-xs text-ink-500">{row.user_email}</p>
+                        {row.membership_no && <p className="font-mono text-xs text-ink-400">{row.membership_no}</p>}
+                      </div>
+                    ) },
+                    { key: 'user_role', label: 'Role', render: (row) => <StatusBadge status={row.user_role} /> },
+                    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+                    { key: 'registered_at', label: 'Registered', render: (row) => formatDateTime(row.registered_at) },
+                    { key: 'attended_at', label: 'Attended', render: (row) => formatDateTime(row.attended_at) }
+                  ]}
+                  rows={detail.registrations || []}
+                  loading={false}
+                  emptyTitle="No registrations yet"
+                  emptyDescription="Participants will appear here once they register."
+                  emptyIcon={Users}
+                  dense
+                />
+              </section>
+            )}
 
             <section>
               <h3 className="mb-3 text-sm font-bold text-ink-900">Announcements</h3>

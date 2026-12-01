@@ -1,9 +1,10 @@
 from datetime import date
 import re
 from pathlib import Path
+from urllib.parse import urlencode
 import uuid
 import struct
-from fastapi import APIRouter, Depends, HTTPException, Request, Form, File, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Form, File, Query, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
 from sqlalchemy import select, func, desc
 from sqlalchemy.exc import IntegrityError
@@ -17,6 +18,10 @@ from app.routes.smart import _catalog_search
 from app.routes.common import templates, page_user, page_role
 
 router = APIRouter()
+
+
+def _redirect_with_message(path: str, kind: str, text: str) -> RedirectResponse:
+    return RedirectResponse(f"{path}?{urlencode({kind: text})}", status_code=303)
 
 def _profile_image_format_and_dimensions(raw: bytes) -> tuple[str, int, int] | None:
     if raw.startswith(b"\x89PNG\r\n\x1a\n") and len(raw) >= 24 and raw[12:16] == b"IHDR":
@@ -69,7 +74,7 @@ def login_form(request: Request, identifier: str | None = Form(None, max_length=
     if not user or user.status != "active" or not verify_password(password, user.password_hash):
         return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": "Email or password is incorrect."}, status_code=401)
     clear_login_attempts(client_key)
-    response = RedirectResponse("/", status_code=303); response.set_cookie("lms_token", create_token(user), httponly=True, samesite="lax", secure=True, max_age=settings.access_token_minutes*60, path="/")
+    response = RedirectResponse("/", status_code=303); response.set_cookie("lms_token", create_token(user), httponly=True, samesite="lax", secure=settings.cookie_secure, max_age=settings.access_token_minutes*60, path="/")
     return response
 
 @router.post("/logout")
@@ -80,7 +85,7 @@ def logout(request: Request, db: Session = Depends(get_db)):
             revoke_token(token, db)
         except Exception:
             db.rollback()
-    r = RedirectResponse("/login", status_code=303); r.delete_cookie("lms_token", httponly=True, samesite="lax", secure=True, path="/"); return r
+    r = RedirectResponse("/login", status_code=303); r.delete_cookie("lms_token", httponly=True, samesite="lax", secure=settings.cookie_secure, path="/"); return r
 
 @router.get("/account", response_class=HTMLResponse)
 def account_page(request: Request, db: Session = Depends(get_db)):
@@ -187,7 +192,7 @@ def update_account_password(request: Request, current_password: str = Form(max_l
         db.rollback()
         raise HTTPException(401, "Could not safely close this session; sign in again and retry")
     response = RedirectResponse("/login?message=password-updated", 303)
-    response.delete_cookie("lms_token", httponly=True, samesite="lax", secure=True, path="/")
+    response.delete_cookie("lms_token", httponly=True, samesite="lax", secure=settings.cookie_secure, path="/")
     return response
 
 @router.get("/", response_class=HTMLResponse)
@@ -208,7 +213,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request=request, name="dashboard.html", context={"request":request,"user":user,"cards":cards,"recent":recent,"top":top})
 
 @router.get("/books", response_class=HTMLResponse)
-def books_page(request:Request,q:str="",category:str|None=None,db:Session=Depends(get_db)):
+def books_page(request:Request,q:str=Query("",max_length=250),category:str|None=Query(None,max_length=120),db:Session=Depends(get_db)):
     user=page_user(request,db); page_role(user,"admin","librarian","member")
     ranked=_catalog_search(db,q,category=category,limit=300)
     titles=[db.get(Title,item["id"]) for item in ranked]
@@ -224,7 +229,7 @@ def books_page(request:Request,q:str="",category:str|None=None,db:Session=Depend
     return templates.TemplateResponse(request=request, name="books.html", context={"request":request,"user":user,"titles":titles,"counts":counts,"copies_by_title":copies_by_title,"shelves":shelves,"q":q,"category":category,"relevance":relevance,"categories":categories})
 
 @router.post("/books/create")
-def book_create(request:Request,title:str=Form(),author:str=Form(),isbn:str=Form(""),category:str=Form("General"),reading_level:str=Form("all_levels"),db:Session=Depends(get_db)):
+def book_create(request:Request,title:str=Form(min_length=1,max_length=250),author:str=Form(min_length=1,max_length=200),isbn:str=Form("",max_length=40),category:str=Form("General",max_length=120),reading_level:str=Form("all_levels"),db:Session=Depends(get_db)):
     user=page_user(request,db);page_role(user,"admin","librarian")
     if reading_level not in {"all_levels","beginner","intermediate","advanced"}: raise HTTPException(422,"Invalid reading level")
     t=Title(title=title.strip(),author=author.strip(),isbn=isbn.strip() or None,category=category.strip() or "General",reading_level=reading_level)
@@ -237,7 +242,7 @@ def book_create(request:Request,title:str=Form(),author:str=Form(),isbn:str=Form
     return RedirectResponse("/books?message=Saved+successfully",303)
 
 @router.post("/copies/create")
-def copy_create(request:Request,title_id:int=Form(),barcode:str=Form(),shelf_id:int|None=Form(None),db:Session=Depends(get_db)):
+def copy_create(request:Request,title_id:int=Form(gt=0),barcode:str=Form(min_length=1,max_length=80),shelf_id:int|None=Form(None),db:Session=Depends(get_db)):
     user=page_user(request,db);page_role(user,"admin","librarian")
     db.add(Copy(title_id=title_id,barcode=barcode.strip(),shelf_id=shelf_id))
     try:
@@ -261,7 +266,7 @@ def members_page(request:Request,db:Session=Depends(get_db)):
     return templates.TemplateResponse(request=request, name="members.html", context={"request":request,"user":user,"members":members,"loan_counts":loan_counts})
 
 @router.post("/members/create")
-def member_create(request:Request,name:str=Form(),email:str=Form(),member_code:str=Form(),password:str=Form(),borrow_limit:int=Form(5),db:Session=Depends(get_db)):
+def member_create(request:Request,name:str=Form(min_length=1,max_length=120),email:str=Form(min_length=3,max_length=255),member_code:str=Form(min_length=1,max_length=40),password:str=Form(min_length=12,max_length=128),borrow_limit:int=Form(5,ge=1,le=50),db:Session=Depends(get_db)):
     user=page_user(request,db);page_role(user,"admin","librarian")
     try:
         u=User(name=name.strip(),email=email.lower().strip(),password_hash=hash_password(password),role="member");db.add(u);db.flush()
@@ -284,7 +289,7 @@ def issue_form(request:Request,member_id:int=Form(),barcode:str=Form(),db:Sessio
     member=db.get(Member,member_id);copy=db.scalar(select(Copy).where(Copy.barcode==barcode.strip()))
     if not member or not copy:return RedirectResponse("/circulation?error=Member+or+barcode+not+found",303)
     try: issue_copy(db,member,copy,user);db.commit()
-    except RuleViolation as e:db.rollback();return RedirectResponse("/circulation?error="+str(e).replace(" ","+"),303)
+    except RuleViolation as e:db.rollback();return _redirect_with_message("/circulation", "error", str(e))
     except IntegrityError:db.rollback();return RedirectResponse("/circulation?error=Copy+changed+while+issuing.+Refresh+and+retry",303)
     return RedirectResponse("/circulation?message=Copy+issued+successfully",303)
 
@@ -297,7 +302,7 @@ def reservation_form(request:Request,title_id:int=Form(),db:Session=Depends(get_
     try:
         reserve_title(db,user.member,title);db.commit()
     except RuleViolation as e:
-        db.rollback();return RedirectResponse("/books?message="+str(e).replace(" ","+"),303)
+        db.rollback();return _redirect_with_message("/books", "message", str(e))
     return RedirectResponse("/books?message=Reservation+saved",303)
 
 @router.get("/reservations", response_class=HTMLResponse)
@@ -323,7 +328,8 @@ def cancel_reservation(request: Request,reservation_id:int,db:Session=Depends(ge
             if waiting:
                 waiting.status="ready";waiting.ready_copy_id=copy.id
                 next_member=db.get(Member,waiting.member_id);title=db.get(Title,hold.title_id)
-                db.add(Notification(member_id=next_member.id,type="reservation_ready",message=f"A copy of '{title.title}' is ready for pickup. Barcode: {copy.barcode}."))
+                notify_member(db, next_member.id, "reservation_ready",
+                              f"A copy of '{title.title}' is ready for pickup. Barcode: {copy.barcode}.")
             else: copy.status="available"
     hold.status="cancelled";db.commit()
     return RedirectResponse("/reservations?message=Reservation+cancelled",303)

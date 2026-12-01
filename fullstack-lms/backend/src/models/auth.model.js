@@ -51,6 +51,14 @@ export async function markResetTokenUsed(connection, id) {
   );
 }
 
+/** Invalidate every outstanding reset token when an account password changes. */
+export async function invalidateResetTokensForUser(connection, userId) {
+  await connection.execute(
+    'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+    [userId]
+  );
+}
+
 export async function deleteExpiredResetTokens() {
   await query('DELETE FROM password_reset_tokens WHERE expires_at < NOW() - INTERVAL 7 DAY');
 }

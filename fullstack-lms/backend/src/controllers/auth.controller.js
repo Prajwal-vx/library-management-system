@@ -6,8 +6,9 @@ import { badRequest, notFound, unauthorized } from '../utils/errors.js';
 import { sendMessage, sendSuccess } from '../utils/response.js';
 import { hashPassword, comparePassword } from '../utils/password.js';
 import { signAccessToken } from '../utils/jwt.js';
-import { addHours, toDbDateTime } from '../utils/dates.js';
+import { addHours } from '../utils/dates.js';
 import { logAudit } from '../utils/audit.js';
+import { sendPasswordResetEmail } from '../services/mailer.js';
 import * as userModel from '../models/user.model.js';
 import * as memberModel from '../models/member.model.js';
 import * as authModel from '../models/auth.model.js';
@@ -97,18 +98,18 @@ export const forgotPassword = asyncHandler(async (req, res) => {
     return sendSuccess(res, response);
   }
 
-  const result = await withTransaction(async (connection) => {
-    const token = await authModel.createResetToken(connection, user.id, addHours(new Date(), 1));
+  const token = await withTransaction(async (connection) => {
+    const issued = await authModel.createResetToken(connection, user.id, addHours(new Date(), 1));
     await logAudit({
       connection, userId: user.id, action: 'PASSWORD_RESET_REQUESTED', ip: req.ip
     });
-    return token;
+    return issued;
   });
 
-  // A real deployment emails this token. In development we return it so the flow is testable.
-  if (env.nodeEnv !== 'production') {
-    response.devResetToken = result;
-    response.devNote = 'Reset tokens are returned only outside production.';
+  // The token is delivered out of band. It is never included in an API response.
+  const delivery = await sendPasswordResetEmail({ to: user.email, name: user.name, token });
+  if (!delivery.delivered && env.nodeEnv !== 'production') {
+    response.devNote = 'SMTP is not configured; the reset link was printed to the API server console.';
   }
   return sendSuccess(res, response);
 });
@@ -119,7 +120,8 @@ export const resetPassword = asyncHandler(async (req, res) => {
   if (!record) throw badRequest('Reset token is invalid or has expired');
 
   await withTransaction(async (connection) => {
-    await authModel.markResetTokenUsed(connection, record.id);
+    // A successful reset invalidates every other outstanding link for the account.
+    await authModel.invalidateResetTokensForUser(connection, record.user_id);
     await userModel.updatePassword(connection, record.user_id, await hashPassword(new_password));
     await authModel.revokeAllSessions(record.user_id, connection);
     await logAudit({

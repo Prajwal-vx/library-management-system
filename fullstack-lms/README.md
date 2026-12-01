@@ -82,12 +82,22 @@ DB_PORT=3306
 DB_USER=root
 DB_PASSWORD=your-password
 DB_NAME=lms_db
-JWT_SECRET=a-long-random-secret
+JWT_SECRET=a-long-random-secret-at-least-32-chars
 PORT=4000
 CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
+# Required in production; optional locally (the reset link is printed to the API console)
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=library@example.com
+SMTP_PASSWORD=your-smtp-password
+SMTP_FROM=Library <no-reply@example.com>
+PUBLIC_APP_URL=https://library.example.com
 ```
 
-API base URL: `http://localhost:4000/api`
+`JWT_SECRET` must be set explicitly in every environment and be at least 32 characters. Password-reset tokens are never returned by the API; the backend emails a link to `PUBLIC_APP_URL/forgot-password#token=…` (the token stays in the URL fragment and is not sent to a server). Without SMTP in local development the link is printed to the API console and the response says so. Public registration is limited to 5 requests/hour per client and the API has a 600 requests/15-minute backstop.
+
+API base URL: `http://localhost:4000/api` in development. Production builds default to same-origin `/api` unless `VITE_API_URL` is set explicitly.
 Health check: `GET http://localhost:4000/api/health`
 
 The seed creates initial staff and member accounts. Set `SEED_PASSWORD` to a unique password of at least 12 characters before running it, then sign in and change the initial passwords before inviting real users. The application does not publish sample credentials in the login screen.
@@ -101,7 +111,7 @@ The seed creates initial staff and member accounts. Set `SEED_PASSWORD` to a uni
 
 The seed also creates four located shelves, sample catalogue and discovery data, a starter reading challenge, a welcome notice, reading streaks/badges, a wishlist, a course pack, a donated book listing, a sample review, and an active loan with smart due reminders. Treat these as development data; review/remove them before loading production records.
 
-For production, use a dedicated least-privilege MySQL account, a database password, a `JWT_SECRET` with at least 32 characters, and only the real HTTPS frontend origin(s) in `CORS_ORIGIN`. Production startup rejects the development JWT fallback, a root/empty-password database setup, and localhost CORS origins. Keep the seed password out of committed files and shell history; do not run the seed command against a populated production database.
+For production, use a dedicated least-privilege MySQL account, a database password, a unique `JWT_SECRET` with at least 32 characters, only the real HTTPS frontend origin(s) in `CORS_ORIGIN`, SMTP delivery settings, and a public HTTPS `PUBLIC_APP_URL`. Production startup rejects placeholder JWT secrets, a root/empty-password database setup, localhost CORS origins, and missing SMTP/origin configuration. Keep the seed password out of committed files and shell history; do not run the seed command against a populated production database. Non-staff callers of event/group detail endpoints receive only counts, their own redacted records, and allow-listed member names — private emails, student IDs, phones, and notes are staff-only.
 
 ### 3. Configure and run the frontend
 
@@ -513,10 +523,11 @@ Base pages: `/dashboard`, `/books`, `/members`, `/loans`, `/my-loans`, `/reserva
 
 ## 8. Verification performed
 
-- Backend: all JavaScript source files pass `node --check`; the app module imports successfully with a test `JWT_SECRET`; unknown routes return structured 404 and protected routes return structured 401.
-- Tests: `npm test` passes 88/88 `node:test` cases, covering role boundaries and pure policy helpers for all 15 advanced modules.
-- Frontend: `npm run build` completes successfully, including all base pages, 14 differentiators, 13 smart-library feature pages, and 15 advanced module pages.
-- Live MySQL migration/HTTP workflow and hardware/external-service integrations were not exercised here; see [ADVANCED_MODULES.md](./ADVANCED_MODULES.md).
+- Backend: all JavaScript source files pass `node --check`; the app module imports successfully with an explicit `JWT_SECRET`; unknown routes return structured 404 and protected routes return structured 401.
+- Tests: `npm test` passes 97/97 `node:test` cases, covering role boundaries, pure policy helpers for all 15 advanced modules, CSV formula neutralization, PII redaction, reset-token invalidation, reset-link fragment handling, rate limiting, and fail-closed configuration.
+- Frontend: `npm run build` completes successfully; the build now also validates navigation icon imports.
+- Dependencies: backend production audit reports 0 vulnerabilities; frontend reports 2 moderate React Router SSR-hydration advisories whose fix is a breaking major upgrade.
+- Live MySQL migration/HTTP workflow, SMTP delivery, and hardware/external-service integrations were not exercised here; see [ADVANCED_MODULES.md](./ADVANCED_MODULES.md) and `../docs/PRODUCTION_READINESS.md`.
 - No commits or pushes were made.
 
 To verify after changes:

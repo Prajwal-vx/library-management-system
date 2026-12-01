@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, BookOpen, CheckCircle2, Download, Heart, Layers, Star } from 'lucide-react';
-import { api, getToken, unwrap } from '../api/client.js';
+import { API_URL, api, getToken, unwrap } from '../api/client.js';
 import { useToast } from '../components/ToastProvider.jsx';
 import DataTable from '../components/DataTable.jsx';
 import { EmptyState, ErrorState, PageHeader, Spinner, StatCard } from '../components/ui.jsx';
 import { formatDate, formatNumber, titleCase } from '../utils/format.js';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function asNumber(value, fallback = 0) {

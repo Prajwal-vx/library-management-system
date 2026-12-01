@@ -10,7 +10,7 @@
     "seed": "node src/scripts/seed.js",
     "migrate": "node src/scripts/migrate.js",
     "accrue-fines": "node src/scripts/accrue-fines.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test --require=./test/setup.cjs test/*.test.js",
     "check": "node --check src/server.js"
   },
   "engines": {
@@ -26,7 +26,8 @@
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
-    "mysql2": "^3.11.0"
+    "mysql2": "^3.11.0",
+    "nodemailer": "^10.6.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"

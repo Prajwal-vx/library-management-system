@@ -1,4 +1,5 @@
 from pathlib import Path
+import logging
 from urllib.parse import urlsplit
 from alembic.config import Config as AlembicConfig
 from alembic.script import ScriptDirectory
@@ -15,6 +16,7 @@ from app.routes.common import templates
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+logger = logging.getLogger("smart_library")
 _alembic_config = AlembicConfig(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
 _schema_head = ScriptDirectory.from_config(_alembic_config).get_current_head()
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
@@ -30,6 +32,28 @@ def service_worker():
                         media_type="application/javascript",
                         headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
 
+def _same_origin(supplied: str | None, request: Request) -> bool:
+    """Accept the configured public origin as well as the ASGI request origin.
+
+    A TLS-terminating reverse proxy can make ``request.base_url`` an internal HTTP
+    URL, so ``PUBLIC_BASE_URL`` is the authoritative browser origin when set.
+    """
+    if not supplied:
+        return False
+    try:
+        actual = urlsplit(supplied)
+    except ValueError:
+        return False
+    if actual.scheme not in {"http", "https"} or not actual.netloc:
+        return False
+    expected = urlsplit(str(request.base_url))
+    public = urlsplit(settings.public_base_url)
+    return (actual.scheme, actual.netloc) in {
+        (expected.scheme, expected.netloc),
+        (public.scheme, public.netloc),
+    }
+
+
 @app.middleware("http")
 async def protect_cookie_mutations(request: Request, call_next):
     is_mutation = request.method in {"POST", "PUT", "PATCH", "DELETE"}
@@ -37,13 +61,7 @@ async def protect_cookie_mutations(request: Request, call_next):
     response = None
     if is_mutation and (request.cookies.get("lms_token") or is_auth_submission):
         supplied = request.headers.get("origin") or request.headers.get("referer")
-        expected = urlsplit(str(request.base_url))
-        try:
-            actual = urlsplit(supplied) if supplied else None
-            same_origin = bool(actual and (expected.scheme, expected.netloc) == (actual.scheme, actual.netloc))
-        except ValueError:
-            same_origin = False
-        if not same_origin:
+        if not _same_origin(supplied, request):
             response = JSONResponse({"detail": "Same-origin request required"}, status_code=403)
     if response is None:
         response = await call_next(request)
@@ -97,6 +115,7 @@ async def invalid_request(request: Request, exc: RequestValidationError):
 
 @app.exception_handler(Exception)
 async def unexpected_error(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     if request.url.path.startswith("/api/"):
         return JSONResponse({"detail": "An unexpected error occurred."}, status_code=500)
     return HTMLResponse(templates.get_template("error.html").render(

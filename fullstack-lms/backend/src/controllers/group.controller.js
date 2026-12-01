@@ -5,7 +5,7 @@ import * as groupService from '../services/group.service.js';
 const isStaff = (user) => ['admin', 'librarian'].includes(user.role);
 
 export const list = asyncHandler(async (req, res) => {
-  const groups = await groupService.listGroups(isStaff(req.user) ? null : req.user.id);
+  const groups = await groupService.listGroups(isStaff(req.user) ? null : req.user.id, req.user);
   sendSuccess(res, groups);
 });
 
@@ -20,7 +20,7 @@ export const create = asyncHandler(async (req, res) => {
 });
 
 export const get = asyncHandler(async (req, res) => {
-  sendSuccess(res, await groupService.getGroup(req.params.id));
+  sendSuccess(res, await groupService.getGroup(req.params.id, req.user));
 });
 
 export const addMember = asyncHandler(async (req, res) => {

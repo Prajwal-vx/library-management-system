@@ -8,6 +8,7 @@ import { asyncHandler } from './utils/async-handler.js';
 import { sendSuccess } from './utils/response.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
+import { globalLimiter } from './middleware/rate-limit.js';
 import routes from './routes/index.js';
 
 const app = express();
@@ -25,6 +26,7 @@ app.get('/api/health', asyncHandler(async (req, res) => {
   sendSuccess(res, { status: 'ok', environment: env.nodeEnv });
 }));
 
+app.use('/api', globalLimiter);
 app.use('/api', routes);
 app.use(notFoundHandler);
 app.use(errorHandler);

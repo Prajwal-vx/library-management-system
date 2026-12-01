@@ -1,69 +1,121 @@
-# Production readiness audit
+# Production readiness report
 
-Audit date: 2026-11-28
+Audit and hardening date: 2026-11-28. Scope: the three independent applications in this workspace — the root FastAPI library desk, `fullstack-lms/` (React + Express + MySQL), and `lms/` (Learnwell) — plus workspace configuration and archives. `outputs/` and `work/` are archived copies, not runtime dependencies, and were not hardened.
 
-## Project map
+Nothing was deployed and no live infrastructure, production database, or DNS was changed. No destructive migration was run. No secret value is reproduced in this report.
 
-This repository contains three independent applications rather than one combined deployment:
+## 1. Condition at the start of this pass
 
-- Root library desk: FastAPI, Jinja2, SQLAlchemy, Alembic, SQLite by default. It contains circulation, member/account pages, JSON APIs, smart-library modules, upload handling, and service-level tests.
-- `fullstack-lms/`: React/Vite SPA, Express API, MySQL 8 schema and SQL migrations. It contains the broadest role-based workflow and feature test suite.
-- `lms/`: a separate, smaller course/assignment LMS with its own database and uploads. It has its own setup guide and is not integrated with the other two apps.
-- `outputs/` and `work/`: archival project exports and a recovery snapshot; they are not runtime dependencies.
+| Check | Baseline result |
+|---|---|
+| Root Python suite | 29 passed, 1 Starlette/httpx TestClient deprecation warning |
+| Root Alembic | `0009_profile_image` at head; `alembic check` reported no model drift |
+| Express suite | 88 passed, 0 failed |
+| Frontend production build | passed |
+| Backend `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Frontend `npm audit --omit=dev --audit-level=high` | 2 moderate React Router advisories (SSR hydration only) |
+| `lms/` import | failed: missing `itsdangerous` in the local venv, then wrong template/static paths; the dependency was already declared and has since been installed locally |
 
-No production hosting manifest is present. The root README documents root-app deployment; `fullstack-lms/README.md` documents the MySQL app. Neither application was connected to production infrastructure or a live MySQL service for this audit.
+Three release-blocking defects were verified before any edits: unauthenticated password-reset token disclosure in the Express API, a source-known JWT fallback secret, and an undefined `Flame` icon in the React navigation module. A separately verified root-app defect made `/copy/{barcode}` and `/c/{copy_id}` raise `UnboundLocalError`.
 
-## Prioritized findings and changes
+The complete issue inventory, including items that remain open, is in `docs/PRIORITIZED_ISSUE_REPORT.md`.
 
-### HIGH — Shared sample credentials exposed in the fullstack login flow
+## 2. Issues found and fixed
 
-The login page displayed staff/member demo identities and the seed script defaulted to `Library@123`, then printed that password. Removed the login shortcuts and hardcoded credential disclosure. The seed now stops unless `SEED_PASSWORD` is explicitly supplied and meets a minimum length, and it no longer prints the password. Sample catalogue/workflow records remain in the seed and must not be loaded into a production database.
+### CRITICAL
 
-### HIGH — Production configuration accepted development database/auth settings
+| ID | Fix |
+|---|---|
+| C1 | `fullstack-lms/backend/src/controllers/auth.controller.js` no longer returns reset tokens in API responses. Tokens are delivered by a real SMTP mailer (`src/services/mailer.js`) using a signed reset link; when SMTP is not configured in development the link is printed to the API console and the response says so explicitly. Production startup now requires SMTP settings and a public HTTPS app URL. |
+| C2 | `lms/app/main.py` requires an explicit `LMS_SECRET_KEY` (32+ characters in production) and uses `LMS_ENVIRONMENT`/`APP_ENV` instead of the Node-specific `NODE_ENV`. |
+| C3 | `fullstack-lms/frontend/src/config/navigation.js` imports `Flame`. `npm run build` now runs `scripts/check-navigation.mjs`, which fails if any navigation icon reference is not imported — the production build previously did not catch this. |
 
-The Express configuration previously allowed a development JWT fallback and defaulted the database account to `root`. Production startup now requires an explicitly supplied JWT secret of at least 32 characters, a non-root MySQL user with an explicit password, and non-localhost CORS origins. This is a guardrail; operators must still supply correct secrets and least-privilege grants.
+### HIGH
 
-### MEDIUM — Bearer tokens are stored in browser localStorage
+| ID | Fix |
+|---|---|
+| H1 | `app/routes/smart.py` builds the location string before escaping; copy landing pages render instead of raising `UnboundLocalError`. |
+| H2 | `app/config.py` adds `COOKIE_SECURE` (secure by default) and rejects `COOKIE_SECURE=false` with an HTTPS public URL. All `set_cookie`/`delete_cookie` calls now use the setting. `app/main.py` accepts the configured `PUBLIC_BASE_URL` as the CSRF origin in addition to the ASGI request origin, so TLS-terminating proxies do not cause false 403s. |
+| H3 | `event.service.js` returns only counts plus the viewer's own registration to non-staff; names, emails, roles, membership numbers, and private notes remain available to staff and to the CSV report routes, which are staff-only. |
+| H4 | `group.service.js` requires membership for group detail and returns allow-listed member/request fields to non-staff; emails, student IDs, phones, and private request notes are removed from those responses. |
+| H5 | `auth.model.js` adds `invalidateResetTokensForUser`; a successful reset revokes every outstanding token for the account. `auth.controller.js` calls it inside the reset transaction. |
+| H6 | `rate-limit.js` adds a strict 5/hour registration limiter and a 600/15-minute global API backstop; both are wired into the auth router and Express app. |
+| H7 | Password recovery is now functional: the frontend requests a link, the backend emails a real token link, and `/forgot-password#token=…` pre-fills the reset form (fragment avoids server logs/referrers). No token is exposed in an API response. |
+| H8 | `lms/app/main.py` points templates and static files at `lms/app/` (application assets) while keeping `lms/` for the database and uploads. The app imports and serves `/login` and `/health`. |
+| H9 | The Learnwell same-origin check now covers every state-changing request, including unauthenticated login posts, and accepts `LMS_PUBLIC_URL` behind a proxy. Login attempts are bounded per client (5 per 15 minutes) with `Retry-After`. |
+| H10 | `fullstack-lms/frontend/src/api/client.js` defaults production builds to same-origin `/api` instead of `localhost:4000`; `ReadingDashboard.jsx` reuses that shared constant. |
 
-The React client keeps JWTs in localStorage. Any successful script injection in the origin can read the token. Helmet and React's normal escaping reduce exposure but do not eliminate it. Consider migrating to short-lived, HttpOnly, Secure, SameSite cookies with CSRF protection before a high-risk public deployment; this requires coordinated frontend/backend changes and deployment-origin decisions.
+### MEDIUM / LOW also addressed
 
-### MEDIUM — MySQL integration and end-to-end behavior remain unverified
+- Root: notification preference is now honoured when a reservation becomes ready; review social-sharing profiles are looked up by `member_id`; catalog search no longer performs two queries per candidate title and correctly counts all available copies; query lengths are bounded on two search routes; member/book/copy forms use API-equivalent validation; error redirects are URL-encoded; login responses are built with `JSONResponse`; unexpected exceptions are logged; softcopy download requires an **active** loan.
+- Express: CSV exports prefix formula-leading cells with an apostrophe (`src/utils/csv.js`), preventing spreadsheet formula injection.
+- Learnwell: blank names are rejected, upload writes are transactional with old-file cleanup only after a successful commit, and file downloads are restricted to recognised roles.
+- Documentation: `.env.example` files and both READMEs now describe explicit JWT secrets, SMTP reset delivery, and the same-origin production API default. `docs/PRODUCTION_READINESS.md` no longer claims the npm registry was unreachable or that `itsdangerous` was undeclared.
 
-The Express test suite exercises pure policy helpers and role predicates, not live MySQL transactions or full browser workflows. The README states the schema has not been executed against a live MySQL instance in this environment. Before release, apply schema and migrations to a disposable MySQL 8 database, exercise registration/login/logout/reset, core circulation, role denial, reports, and account privacy with integration tests, then run browser checks at mobile/tablet/desktop sizes.
+## 3. Security assessment
 
-### MEDIUM — Recovery and operational controls need deployment-specific verification
+- **Secrets:** no tracked secret was found; the root `.env` is ignored. JWT/session secrets are now explicit in every environment; development placeholders are rejected in production. SMTP credentials stay in environment variables.
+- **Authentication:** reset tokens are 256-bit random, stored only as SHA-256 hashes, expire in one hour, and all are invalidated on a successful reset. Sessions are revoked on password change. Root cookies remain `HttpOnly` + `SameSite=Lax`, with `Secure` controlled by `COOKIE_SECURE`.
+- **Authorization:** core role checks were already present and were not weakened. Event and group detail endpoints now enforce viewer-based disclosure instead of relying on the client to hide fields. Group detail denies non-members. Report/CSV endpoints remain staff-only.
+- **CSRF:** both server-rendered apps validate the browser origin; the root app also accepts the configured public origin behind TLS proxies. The Express API uses bearer tokens rather than ambient cookies.
+- **Abuse:** login, password, registration, and global rate limits are in place. No SQL injection, stored/reflected XSS in templates or React, path traversal in uploads, or exposed tracked secrets were found.
+- **Known residual risk:** the React client stores its bearer token in `localStorage`; a script-injection flaw would allow token theft. React escaping and Helmet reduce but do not eliminate this. Migrating to `HttpOnly` cookies with CSRF protection is a coordinated change and remains a documented pre-release decision for higher-risk deployments. Two moderate React Router advisories relate to SSR error hydration; this app uses client-side routing only. A breaking major upgrade to `react-router-dom@7` was not applied without a migration decision.
 
-The codebase documents backup concepts and migration commands but has no hosting-specific deployment or rollback manifest. Configure private durable storage, HTTPS, scheduled database backups, restore drills, application monitoring/log retention, and a release rollback procedure for the selected host. Confirm borrowing/fine policy with library stakeholders as the README requires.
+## 4. Database and backend
 
-### LOW — Root Python suite reports a dependency deprecation warning
+- Root Alembic remains at `0009_profile_image` with no model drift; no migration was executed. Migration replay against a live PostgreSQL/MySQL target is still a release gate.
+- Express migrations and seed are unchanged in behaviour apart from configuration; the seed still requires `SEED_PASSWORD` and must not be run against a production database.
+- `lms/` still creates SQLite tables at import and has no versioned migrations, durable storage, or backup path. It remains a local MVP pending that work.
+- Concurrency of read-then-write circulation and booking rules was not load-tested; the PostgreSQL booking-concurrency gap documented in the README remains open.
 
-The root test suite passes with a Starlette/httpx TestClient deprecation warning. Pin or upgrade the compatible test-client dependency pair when updating the root development dependencies, then rerun the suite.
+## 5. Frontend and UI
 
-### HIGH — Learnwell LMS has no production database migration path
+- The undefined navigation icon is fixed and guarded by a build-time check.
+- Event and group detail views now work with redacted API responses; staff retain the full participant/member views.
+- Password recovery uses a delivered link and no longer asks users to paste a token returned by the API.
+- Production API defaults to same-origin `/api`; set `VITE_API_URL` explicitly for a split origin.
+- Remaining non-blocking UI work: service worker cache versioning, consistent busy/error states on a few pages, keyboard access on clickable rows, form ARIA attributes, profile-menu focus handling, mobile search access, dark-theme contrast, SVG-only PWA icons, and static demo strings on `Advanced.jsx`/`Offline.jsx`.
 
-The separate `lms/` app creates SQLite tables at import and has no versioned migration or production database configuration. Production startup now requires an explicit 32-character session secret and marks its session cookie Secure, but the app remains a local MVP until schema migrations, durable database/storage, backups, and deployment controls are added.
+## 6. Performance
 
-### HIGH — Learnwell session middleware dependency was undeclared
+- Root catalog search now uses one query for candidate copies and one aggregate query for availability instead of two queries per title.
+- A per-IP global API limiter prevents unbounded request volume; the registration limiter avoids unauthenticated bcrypt floods.
+- No load test was run. Response-time targets, connection pool sizing, and cache behaviour under realistic traffic remain unverified.
 
-Importing the separate LMS failed because Starlette's session middleware requires `itsdangerous`, which was not listed in the root project dependencies. Added `itsdangerous` to the runtime dependency list. The installed environment does not contain it, and package installation could not be verified here.
+## 7. Actual verification results (after fixes)
 
-## Verification performed
+| Check | Result |
+|---|---|
+| Root `.\.venv\Scripts\python.exe -m pytest -q` | **39 passed**, 1 Starlette/httpx deprecation warning |
+| Express `npm test` | **97 passed**, 0 failed |
+| Express source syntax check (`node --check` on all `src/**/*.js`) | passed |
+| Frontend `npm run build` (including navigation reference check: 45 icons verified) | passed |
+| Backend `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+| Frontend `npm audit --omit=dev --audit-level=high` | 2 moderate React Router advisories (SSR-only; breaking major upgrade deferred) |
+| Root Alembic | unchanged: `0009_profile_image`; no migration applied |
+| Learnwell import, `/health`, `/login`, origin rejection, login throttling, secret guard | covered by 4 new tests; all pass |
+| Direct smoke of root `/copy/{barcode}` and `/c/{id}` | covered by 2 new tests; both render 200 with escaped content |
 
-- Root Python tests: **29 passed**, 1 dependency deprecation warning.
-- Fullstack backend tests: **88 passed**, 0 failed.
-- Fullstack backend syntax check: passed (`npm run check`; checks the server entry point only).
-- Fullstack frontend production build: passed after the login demo block was removed.
-- Live database migration, API/MySQL integration, browser E2E, backup restore, load, HTTPS, CORS deployment, accessibility, and the separate `lms/` app workflows: **not verified**. Learnwell import/production startup also remains unverified pending installation of the newly declared dependency.
-- `npm audit --omit=dev --audit-level=high` was attempted for both Node packages, but the environment could not resolve `registry.npmjs.org`; dependency vulnerabilities remain unverified.
+New regression coverage: `tests/test_hardening.py`, `tests/test_lms_hardening.py`, and `fullstack-lms/backend/test/security-hardening.test.js`. The Express test runner preloads a test-only secret (`test/setup.cjs`); deployments must still supply their own `JWT_SECRET`.
 
-## Release status
+## 8. Remaining release blockers
 
-**Not production-ready yet.** The credential disclosure and unsafe Express production defaults identified here are fixed in source. The Learnwell app also has a production session-secret guard, but its SQLite auto-creation and missing migration/operations path keep it local-only. Live MySQL integration, deployment configuration, recovery, and end-to-end checks remain release gates. The root application is a separate viable local/deployment path, but still requires production PostgreSQL/HTTPS/storage/backup setup and stakeholder validation of circulation policy. Do not treat the archived copies under `outputs/` as hardened runtime applications.
+These require decisions or infrastructure and were **not** completed here:
 
-## Fullstack deployment outline
+1. No live MySQL/PostgreSQL instance was available; migration replay, live auth/circulation integration, and backup restore are unverified.
+2. No HTTPS origin, reverse proxy, SMTP provider, or hosting manifest was available. HTTPS cookie behaviour, deployed CORS, and password-reset email delivery cannot be confirmed until configured.
+3. `lms/` needs versioned migrations, durable database/storage, backups, and a production operations path before it is anything more than a local MVP.
+4. Browser E2E, mobile/tablet/desktop checks, accessibility audit, PWA scanner, and load testing were not run.
+5. Circulation and fine policy values are deployment defaults, not stakeholder-approved policy.
+6. Decide whether to accept the moderate React Router SSR advisories or fund the breaking `react-router-dom@7` migration; decide whether to move the React token out of `localStorage`.
+7. Confirm production secrets, database grants, SMTP credentials, and public origins are supplied by the deployment platform and are absent from source control.
 
-1. Provision MySQL 8 and a dedicated application account with only required schema privileges; retain separate migration credentials if the hosting model supports them.
-2. Load `fullstack-lms/db/schema.sql`, configure backend secrets and real frontend origin, then run the versioned migrations from `fullstack-lms/backend`.
-3. Build the frontend with its production API URL, deploy the static assets and API behind HTTPS, and verify `/api/health`, authentication, role checks, and core circulation.
-4. Do not run the seed script against production. If initial staff accounts are required, seed a clean non-production database using a one-time secret, transfer only required account records through an approved process, and rotate credentials immediately.
-5. Enable scheduled encrypted backups, test restoring to a separate database, monitor API/database health, and document the host-specific rollback procedure.
+## 9. Deployment and recovery instructions
+
+**Root library desk:** set `SECRET_KEY`, `DATABASE_URL`, `PUBLIC_BASE_URL=https://…`, and `COOKIE_SECURE=true` in the environment. Back up the database (`python scripts/backup_database.py`), apply `python -m alembic upgrade head`, then serve with `uvicorn app.main:app` behind a TLS proxy. Smoke-test login, a copy landing page, and a circulation transaction. Recovery: stop the app, restore the last verified backup to a separate location, reapply migrations up to the recorded revision, and restart. Do not overwrite a live database without a tested restore.
+
+**Fullstack app:** provision MySQL 8 and a least-privilege account; set `JWT_SECRET` (32+ characters), `DB_*`, `CORS_ORIGIN` (HTTPS only), `SMTP_HOST/PORT/USER/PASSWORD/FROM`, and `PUBLIC_APP_URL`. Load `db/schema.sql`, run `npm run migrate`, build the frontend (default `/api` same-origin, or set `VITE_API_URL`), and deploy the API and static assets behind HTTPS with `/api` proxied to port 4000. Verify `/api/health`, login, a reset email end to end, role denials, and one circulation workflow. Recovery: snapshot the MySQL database before migrations, keep migration credentials separate, restore to a fresh database and replay migrations in order.
+
+**Learnwell:** set `LMS_SECRET_KEY` and `LMS_ENVIRONMENT=production`, configure `LMS_PUBLIC_URL` to the HTTPS origin, and place the SQLite database/uploads on durable private storage. Do not use it for production records until versioned migrations and backups exist.
+
+**Never** run a seed script against a populated production database, and never place secrets in tracked files.

@@ -2,6 +2,8 @@ import { withTransaction } from '../db/pool.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 import { logAudit } from '../utils/audit.js';
 import { toDbDateTime } from '../utils/dates.js';
+import { isStaffRole } from '../middleware/roles.js';
+import { redactGroupMember, redactGroupRequest } from '../utils/redact.js';
 import { getSettings } from './settings.service.js';
 import { defaultDueDateString } from './fine.service.js';
 import { notifyUsers } from './notification.service.js';
@@ -10,22 +12,33 @@ import * as groupModel from '../models/group.model.js';
 
 const isStaff = (user) => ['admin', 'librarian'].includes(user.role);
 
-export async function listGroups(userId = null) {
-  const groups = await groupModel.listGroups(userId);
+export async function listGroups(userId = null, viewer = null, model = groupModel) {
+  const groups = await model.listGroups(userId);
+  const full = isStaffRole(viewer?.role);
   return Promise.all(groups.map(async (group) => ({
     ...group,
-    members: await groupModel.listMembers(group.id)
+    members: (await model.listMembers(group.id)).map(full ? (row) => row : redactGroupMember)
   })));
 }
 
-export async function getGroup(id) {
-  const group = await groupModel.findById(id);
+export async function getGroup(id, viewer = null, model = groupModel) {
+  const group = await model.findById(id);
   if (!group) throw notFound('Group not found');
+  const full = isStaffRole(viewer?.role);
+  if (!full) {
+    const membership = await model.findMember(id, viewer?.id);
+    if (!membership) throw forbidden('You are not a member of this group');
+  }
   const [members, requests] = await Promise.all([
-    groupModel.listMembers(id),
-    groupModel.listRequestsForGroup(id)
+    model.listMembers(id),
+    model.listRequestsForGroup(id)
   ]);
-  return { ...group, members, request_count: requests.length, requests };
+  return {
+    ...group,
+    members: members.map(full ? (row) => row : redactGroupMember),
+    request_count: requests.length,
+    requests: requests.map(full ? (row) => row : redactGroupRequest)
+  };
 }
 
 async function assertCanManageGroup(user, group, connection) {

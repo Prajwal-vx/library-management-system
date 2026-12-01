@@ -97,7 +97,8 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
         <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
-        <Route path="/forgot-password" element={<GuestRoute><ForgotPassword /></GuestRoute>} />
+        {/* Reset links must also work when an old session is still present. */}
+        <Route path="/forgot-password" element={<ForgotPassword />} />
 
         <Route
           element={

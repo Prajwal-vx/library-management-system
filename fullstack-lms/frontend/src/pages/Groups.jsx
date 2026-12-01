@@ -513,7 +513,7 @@ export default function Groups() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-ink-800">{member.name}</p>
-                          <p className="truncate text-xs text-ink-500">{member.email}</p>
+                          {member.email && <p className="truncate text-xs text-ink-500">{member.email}</p>}
                         </div>
                         {leader ? (
                           <span className="badge bg-brand-100 text-brand-800"><Crown size={13} aria-hidden="true" />Leader</span>

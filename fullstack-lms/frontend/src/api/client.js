@@ -1,4 +1,7 @@
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '');
+// Production builds default to same-origin /api (reverse proxy by default).
+// Local development keeps the separate Vite/Express ports unless overridden.
+const defaultApiUrl = import.meta.env.PROD ? '/api' : 'http://localhost:4000/api';
+export const API_URL = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/$/, '');
 const TOKEN_KEY = 'shelfwise.token';
 
 export class ApiError extends Error {

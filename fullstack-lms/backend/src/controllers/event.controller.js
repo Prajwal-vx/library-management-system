@@ -26,7 +26,7 @@ export const list = asyncHandler(async (req, res) => {
 });
 
 export const get = asyncHandler(async (req, res) => {
-  sendSuccess(res, await eventService.getEvent(req.params.id));
+  sendSuccess(res, await eventService.getEvent(req.params.id, req.user));
 });
 
 export const create = asyncHandler(async (req, res) => {

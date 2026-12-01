@@ -1,8 +1,13 @@
-const escapeCell = (value) => {
+// Spreadsheets evaluate cells beginning with these characters as formulas.
+// Prefixing with an apostrophe keeps the visible text while making it inert.
+export function escapeCell(value) {
   if (value === null || value === undefined) return '';
-  const text = String(value);
+  let text = String(value);
+  if (/^[\s\u0000]*[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
+}
 
 export function toCsv(rows, columns) {
   const header = columns.map((column) => escapeCell(column.label)).join(',');

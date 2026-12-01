@@ -6,7 +6,8 @@
   "description": "React + Tailwind frontend for the Shelfwise / WCBT Library Management System",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "check": "node scripts/check-navigation.mjs",
+    "build": "npm run check && vite build",
     "preview": "vite preview"
   },
   "engines": {

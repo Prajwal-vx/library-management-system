@@ -1,8 +1,8 @@
 from datetime import date, timedelta
 from pathlib import Path
 import secrets
-from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File, Response, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File, Query
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -26,8 +26,8 @@ def login(request: Request, email: str | None = Form(None, max_length=255), iden
     if not user or user.status != "active" or not verify_password(password, user.password_hash):
         raise HTTPException(401, "Incorrect email or password")
     clear_login_attempts(client_key)
-    response = Response(content='{"token_type":"cookie","role":"' + user.role + '"}', media_type="application/json")
-    response.set_cookie("lms_token", create_token(user), httponly=True, samesite="lax", secure=True, max_age=settings.access_token_minutes * 60, path="/")
+    response = JSONResponse({"token_type": "cookie", "role": user.role})
+    response.set_cookie("lms_token", create_token(user), httponly=True, samesite="lax", secure=settings.cookie_secure, max_age=settings.access_token_minutes * 60, path="/")
     return response
 
 @router.get("/api/dashboard")
@@ -41,7 +41,7 @@ def list_audit_logs(limit:int=Query(100,ge=1,le=500),user:User=Depends(roles("ad
              "entity_id":e.entity_id,"details":e.details,"created_at":e.created_at} for e in events]
 
 @router.get("/api/titles")
-def list_titles(q:str="",user:User=Depends(current_user),db:Session=Depends(get_db)):
+def list_titles(q:str=Query("",max_length=250),user:User=Depends(current_user),db:Session=Depends(get_db)):
     stmt=select(Title).where(Title.deleted_at.is_(None))
     if q:stmt=stmt.where((Title.title.ilike(f"%{q}%"))|(Title.author.ilike(f"%{q}%"))|(Title.isbn.ilike(f"%{q}%")))
     return [{"id":t.id,"title":t.title,"author":t.author,"isbn":t.isbn,"category":t.category,"available":db.scalar(select(func.count()).select_from(Copy).where(Copy.title_id==t.id,Copy.status=="available"))} for t in db.scalars(stmt.limit(300)).all()]
@@ -185,7 +185,7 @@ def download_softcopy(softcopy_id:int,user:User=Depends(current_user),db:Session
     if not s:raise HTTPException(404,"Softcopy not found")
     if s.access_level=="staff_only" and user.role not in {"admin","librarian"}:raise HTTPException(403,"Staff access required")
     if s.access_level=="all_members" and user.role=="member":
-        entitled=db.scalar(select(Loan.id).join(Copy).where(Loan.member_id==user.member.id,Copy.title_id==s.title_id)) if user.member else None
+        entitled=db.scalar(select(Loan.id).join(Copy).where(Loan.member_id==user.member.id,Loan.status=="active",Copy.title_id==s.title_id)) if user.member else None
         if not entitled:raise HTTPException(403,"Borrow this title to access its softcopy")
     path=Path(settings.upload_dir,s.stored_name).resolve()
     if not path.is_file() or path.parent!=Path(settings.upload_dir).resolve():raise HTTPException(404,"File unavailable")

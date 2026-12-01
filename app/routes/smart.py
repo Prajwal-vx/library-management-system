@@ -84,23 +84,38 @@ def _catalog_search(db: Session, query: str, category: str | None = None, limit:
         if not terms and not normalized:
             score = 1.0
         if score:
-            available = db.scalar(select(func.count(Copy.id)).where(Copy.title_id == title.id, Copy.status == "available")) or 0
-            copies = db.scalars(select(Copy).options(joinedload(Copy.shelf)).where(Copy.title_id == title.id).order_by(Copy.barcode).limit(5)).all()
-            scored.append((score, title, available, copies))
+            scored.append((score, title))
     scored.sort(key=lambda row: (-row[0], row[1].title.casefold()))
+    selected = scored[:limit]
     highest = max((row[0] for row in scored), default=1.0)
-    return [{
-        "id": title.id, "title": title.title, "author": title.author, "isbn": title.isbn,
-        "category": title.category, "description": title.description, "reading_level": title.reading_level,
-        "relevance": round(min(1.0, score / highest), 3), "available_copies": available,
-        "availability": "Available" if available else "Currently unavailable",
-        "copies": [{"barcode": c.barcode, "status": c.status,
-                    "shelf": c.shelf.shelf_code if c.shelf else None,
-                    "section": c.shelf.section if c.shelf else None,
-                    "aisle": c.shelf.aisle if c.shelf else None,
-                    "rack": c.shelf.aisle if c.shelf else None,
-                    "copy_url": f"/c/{c.id}"} for c in copies],
-    } for score, title, available, copies in scored[:limit]]
+    copies_by_title: dict[int, list[Copy]] = {}
+    title_ids = [title.id for _, title in selected]
+    available_counts: dict[int, int] = {}
+    if title_ids:
+        available_counts = dict(db.execute(select(Copy.title_id, func.count(Copy.id)).where(
+            Copy.title_id.in_(title_ids), Copy.status == "available").group_by(Copy.title_id)).all())
+        rows = db.scalars(select(Copy).options(joinedload(Copy.shelf)).where(Copy.title_id.in_(title_ids)).order_by(Copy.barcode)).all()
+        for copy in rows:
+            bucket = copies_by_title.setdefault(copy.title_id, [])
+            if len(bucket) < 5:
+                bucket.append(copy)
+    result = []
+    for score, title in selected:
+        copies = copies_by_title.get(title.id, [])
+        available = available_counts.get(title.id, 0)
+        result.append({
+            "id": title.id, "title": title.title, "author": title.author, "isbn": title.isbn,
+            "category": title.category, "description": title.description, "reading_level": title.reading_level,
+            "relevance": round(min(1.0, score / highest), 3), "available_copies": available,
+            "availability": "Available" if available else "Currently unavailable",
+            "copies": [{"barcode": c.barcode, "status": c.status,
+                        "shelf": c.shelf.shelf_code if c.shelf else None,
+                        "section": c.shelf.section if c.shelf else None,
+                        "aisle": c.shelf.aisle if c.shelf else None,
+                        "rack": c.shelf.aisle if c.shelf else None,
+                        "copy_url": f"/c/{c.id}"} for c in copies],
+        })
+    return result
 
 
 @router.get("/api/discovery/search")
@@ -186,10 +201,10 @@ def copy_shelf_page(barcode: str, db: Session = Depends(get_db)):
     if not copy:
         raise HTTPException(404, "Copy not found")
     title = copy.title
-    title_name, author_name, barcode_value, location_value, status_value = map(html.escape,
-        [title.title, title.author, copy.barcode, loc, copy.status])
-    loc = " · ".join(value for value in [copy.shelf.section if copy.shelf else None,
+    location = " · ".join(value for value in [copy.shelf.section if copy.shelf else None,
         copy.shelf.aisle if copy.shelf else None, copy.shelf.shelf_code if copy.shelf else None] if value) or "Ask library staff for location"
+    title_name, author_name, barcode_value, location_value, status_value = map(html.escape,
+        [title.title, title.author, copy.barcode, location, copy.status])
     return HTMLResponse(f"""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title_name}</title>
 <body style="font:16px system-ui;max-width:42rem;margin:3rem auto;padding:1rem;color:#24332f"><main><h1>{title_name}</h1><p>By {author_name}</p><p>Copy: {barcode_value}</p><p>Location: {location_value}</p><p>Status: {status_value}</p><a href="/books">Search the catalog</a><p>Library staff must issue or return this copy.</p></main></body></html>""")
 
@@ -533,9 +548,12 @@ class ReviewIn(BaseModel):
 @router.get("/api/reviews")
 def list_reviews(title_id: int = Query(..., gt=0), user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(BookReview).options(joinedload(BookReview.member).joinedload(Member.user)).where(BookReview.title_id == title_id, BookReview.status == "approved").order_by(BookReview.created_at.desc()).limit(100)).all()
-    return [{"id": r.id, "rating": r.rating, "body": r.body,
-             "member": r.member.user.name if r.member.user and (db.get(ReadingProfile, r.member_id) and db.get(ReadingProfile, r.member_id).social_sharing) else "Library member",
-             "created_at": r.created_at} for r in rows]
+    result = []
+    for r in rows:
+        profile = db.scalar(select(ReadingProfile).where(ReadingProfile.member_id == r.member_id))
+        name = r.member.user.name if r.member.user and profile and profile.social_sharing else "Library member"
+        result.append({"id": r.id, "rating": r.rating, "body": r.body, "member": name, "created_at": r.created_at})
+    return result
 
 
 @router.post("/api/reviews", status_code=201)

@@ -2,6 +2,8 @@ import { withTransaction } from '../db/pool.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { logAudit } from '../utils/audit.js';
 import { toDbDateTime } from '../utils/dates.js';
+import { isStaffRole } from '../middleware/roles.js';
+import { redactEventRegistration } from '../utils/redact.js';
 import * as eventModel from '../models/event.model.js';
 import {
   CONFIRMED_STATUSES,
@@ -55,18 +57,33 @@ export async function createEvent({ body = {}, user, ip = null }) {
   });
 }
 
-export async function getEvent(id) {
-  const event = await eventModel.findEventById(id);
+async function loadEvent(id, model = eventModel) {
+  const event = await model.findEventById(id);
   if (!event) throw notFound('Event not found');
   const [registrations, announcements] = await Promise.all([
-    eventModel.listRegistrations(id),
-    eventModel.listAnnouncements(id)
+    model.listRegistrations(id),
+    model.listAnnouncements(id)
   ]);
   return {
     event: { ...event, capacity_status: eventCapacityStatus(event, registrations) },
     registrations,
     announcements,
     summary: summarizeRegistrations(registrations)
+  };
+}
+
+/**
+ * Signed-in members can see an event's capacity and their own registration,
+ * but not other participants' names, emails, membership numbers or notes.
+ */
+export async function getEvent(id, viewer = null, model = eventModel) {
+  const details = await loadEvent(id, model);
+  if (isStaffRole(viewer?.role)) return details;
+  return {
+    ...details,
+    registrations: details.registrations
+      .filter((row) => viewer && row.user_id === viewer.id)
+      .map(redactEventRegistration)
   };
 }
 
@@ -194,7 +211,7 @@ export async function createAnnouncement({ id, body = {}, user, ip = null }) {
 }
 
 export async function eventReport(id) {
-  const detailed = await getEvent(id);
+  const detailed = await loadEvent(id);
   return {
     event: detailed.event,
     summary: detailed.summary,

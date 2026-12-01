@@ -2,6 +2,9 @@ from datetime import date, datetime
 from pathlib import Path
 import os
 import secrets
+from collections import OrderedDict, deque
+from threading import Lock
+from time import monotonic
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -13,18 +16,23 @@ from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, String, Text,
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from starlette.middleware.sessions import SessionMiddleware
 
-_session_secret = os.getenv("LMS_SECRET_KEY", "local-only-change-this-secret")
-_production = os.getenv("NODE_ENV", "").lower() == "production"
-if _production and (not os.getenv("LMS_SECRET_KEY") or len(_session_secret) < 32):
-    raise RuntimeError("Production requires LMS_SECRET_KEY to be explicitly set to at least 32 characters.")
-
-ROOT = Path(__file__).resolve().parents[1]
+_session_secret = os.getenv("LMS_SECRET_KEY")
+_environment = os.getenv("LMS_ENVIRONMENT", os.getenv("APP_ENV", "development")).lower()
+_production = _environment in {"production", "prod"}
+_minimum_secret_length = 32 if _production else 16
+if not _session_secret or len(_session_secret) < _minimum_secret_length:
+    raise RuntimeError(
+        f"LMS_SECRET_KEY must be explicitly set to at least {_minimum_secret_length} characters."
+    )
+_public_url = os.getenv("LMS_PUBLIC_URL", "").rstrip("/")
+APP_DIR = Path(__file__).resolve().parent
+ROOT = APP_DIR.parent
 UPLOADS = ROOT / "private_uploads"
 UPLOADS.mkdir(exist_ok=True)
 engine = create_engine(f"sqlite:///{ROOT / 'lms.db'}", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 passwords = PasswordHash.recommended()
-templates = Jinja2Templates(directory=str(ROOT / "templates"))
+templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 
 class Base(DeclarativeBase): pass
 
@@ -85,25 +93,66 @@ class Notice(Base):
 
 Base.metadata.create_all(engine)
 app = FastAPI(title="Learnwell LMS")
-app.add_middleware(SessionMiddleware, secret_key=_session_secret, session_cookie="learnwell_session", same_site="lax", https_only=_production)
-app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
+app.add_middleware(SessionMiddleware, secret_key=_session_secret, session_cookie="learnwell_session",
+                   same_site="lax", https_only=_production or _public_url.lower().startswith("https://"))
+app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+
+
+def _same_origin(source: str | None, request: Request) -> bool:
+    if not source:
+        return False
+    try:
+        actual = urlsplit(source)
+    except ValueError:
+        return False
+    if actual.scheme not in {"http", "https"} or not actual.netloc:
+        return False
+    expected = urlsplit(str(request.base_url))
+    allowed = {(expected.scheme, expected.netloc)}
+    if _public_url:
+        public = urlsplit(_public_url)
+        allowed.add((public.scheme, public.netloc))
+    return (actual.scheme, actual.netloc) in allowed
+
 
 @app.middleware("http")
 async def same_origin_forms(request: Request, call_next):
-    if request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.cookies.get("learnwell_session"):
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
         source = request.headers.get("origin") or request.headers.get("referer")
-        try:
-            parsed = urlsplit(source) if source else None
-            same_origin = bool(parsed and (parsed.scheme, parsed.netloc) == (request.url.scheme, request.url.netloc))
-        except ValueError:
-            same_origin = False
-        if not same_origin:
+        if not _same_origin(source, request):
             return HTMLResponse("Same-origin form submission required.", status_code=403)
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     return response
+
+_login_attempts: OrderedDict[str, deque[float]] = OrderedDict()
+_login_attempts_lock = Lock()
+
+
+def check_login_attempt(client_key: str) -> int | None:
+    """Bound password guessing per client on this process."""
+    now = monotonic()
+    with _login_attempts_lock:
+        attempts = _login_attempts.pop(client_key, deque())
+        while attempts and now - attempts[0] >= 900:
+            attempts.popleft()
+        if len(attempts) >= 5:
+            retry_after = max(1, int(900 - (now - attempts[0])))
+            _login_attempts[client_key] = attempts
+            return retry_after
+        attempts.append(now)
+        _login_attempts[client_key] = attempts
+        while len(_login_attempts) > 4096:
+            _login_attempts.popitem(last=False)
+    return None
+
+
+def clear_login_attempts(client_key: str) -> None:
+    with _login_attempts_lock:
+        _login_attempts.pop(client_key, None)
+
 
 def db_session():
     with SessionLocal() as db: yield db
@@ -148,9 +197,17 @@ def login_form(request: Request): return templates.TemplateResponse(request=requ
 
 @app.post("/login")
 def login(request: Request, email: str=Form(), password: str=Form(), db: Session=Depends(db_session)):
-    user=db.scalar(select(User).where(User.email==email.strip().lower()))
+    identity = email.strip().lower()
+    client_key = f"{request.client.host if request.client else 'unknown'}:{identity}"
+    retry_after = check_login_attempt(client_key)
+    if retry_after:
+        return templates.TemplateResponse(request=request, name="login.html",
+            context={"error": "Too many sign-in attempts. Try again later."}, status_code=429,
+            headers={"Retry-After": str(retry_after)})
+    user=db.scalar(select(User).where(User.email==identity))
     if not user or not user.active or not passwords.verify(password,user.password_hash):
         return templates.TemplateResponse(request=request,name="login.html",context={"error":"Email or password was not recognized."},status_code=401)
+    clear_login_attempts(client_key)
     request.session.clear(); request.session["user_id"]=user.id
     return RedirectResponse("/",status_code=303)
 
@@ -159,7 +216,7 @@ def logout(request: Request): request.session.clear(); return RedirectResponse("
 
 @app.post("/admin/users")
 def create_user(name: str=Form(), email: str=Form(), password: str=Form(), role: str=Form(), admin: User=Depends(allow("admin")), db: Session=Depends(db_session)):
-    if role not in {"student","teacher","admin"} or len(password)<12: raise HTTPException(400,"Choose a valid role and password of at least 12 characters.")
+    if role not in {"student","teacher","admin"} or len(password)<12 or not name.strip(): raise HTTPException(400,"Enter a name, a valid role, and a password of at least 12 characters.")
     email=email.strip().lower()
     if db.scalar(select(User).where(User.email==email)): raise HTTPException(400,"That email is already registered.")
     db.add(User(name=name.strip(),email=email,password_hash=passwords.hash(password),role=role)); db.commit(); return RedirectResponse("/",303)
@@ -200,15 +257,24 @@ async def submit(assignment_id:int,file:UploadFile=File(),student:User=Depends(a
     content=await file.read(10*1024*1024+1)
     if not content or len(content)>10*1024*1024: raise HTTPException(400,"Files must be between 1 byte and 10 MB.")
     record=db.scalar(select(Submission).where(Submission.assignment_id==assignment_id,Submission.student_id==student.id))
-    stored=secrets.token_hex(20)+suffix; (UPLOADS/stored).write_bytes(content)
+    stored=secrets.token_hex(20)+suffix
+    new_path=UPLOADS/stored
+    new_path.write_bytes(content)
+    old_path=UPLOADS/record.stored_name if record else None
     if record:
-        old=UPLOADS/record.stored_name
-        if old.exists(): old.unlink()
         record.stored_name=stored;record.original_name=original;record.submitted_at=datetime.utcnow();record.grade=None;record.feedback=""
     else: db.add(Submission(assignment_id=assignment_id,student_id=student.id,stored_name=stored,original_name=original))
     course=db.get(Course,assignment.course_id)
     if course and course.teacher_id: db.add(Notice(user_id=course.teacher_id,message=f"New submission for {assignment.title}"))
-    db.commit(); return RedirectResponse("/",303)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        new_path.unlink(missing_ok=True)
+        raise
+    if old_path and old_path != new_path:
+        old_path.unlink(missing_ok=True)
+    return RedirectResponse("/",303)
 
 @app.post("/teacher/grade/{submission_id}")
 def grade(submission_id:int,grade:float=Form(),feedback:str=Form(""),teacher:User=Depends(allow("teacher")),db:Session=Depends(db_session)):
@@ -223,7 +289,8 @@ def get_submission(submission_id:int,user:User=Depends(current_user),db:Session=
     if not record: raise HTTPException(404,"File not found.")
     assignment=db.get(Assignment,record.assignment_id);course=db.get(Course,assignment.course_id)
     if user.role=="student" and record.student_id!=user.id: raise HTTPException(403,"Private submission.")
-    if user.role!="student" and (user.role!="teacher" or course.teacher_id!=user.id): raise HTTPException(403,"Private submission.")
+    if user.role=="teacher" and course.teacher_id!=user.id: raise HTTPException(403,"Private submission.")
+    if user.role not in {"student","teacher","admin"}: raise HTTPException(403,"Private submission.")
     path=UPLOADS/record.stored_name
     if not path.is_file(): raise HTTPException(404,"File is missing.")
     return FileResponse(path,filename=record.original_name)

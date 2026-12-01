@@ -1,3 +1,4 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 import secrets
 
@@ -15,7 +16,15 @@ class Settings(BaseSettings):
     ai_base_url: str = ""
     ai_model: str = ""
     public_base_url: str = "http://127.0.0.1:8000"
+    # Secure is the safe default. Plain-HTTP local development may opt out explicitly.
+    cookie_secure: bool = True
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def secure_cookie_on_public_https(self) -> "Settings":
+        if self.public_base_url.lower().startswith("https://") and not self.cookie_secure:
+            raise ValueError("COOKIE_SECURE cannot be false when PUBLIC_BASE_URL uses HTTPS")
+        return self
 
 
 settings = Settings()
