@@ -1,19 +1,119 @@
 from datetime import date, timedelta
 from pathlib import Path
+import asyncio
+import json
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, UploadFile, File, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 from app.config import settings
-from app.database import get_db
-from app.models import (AuditLog, Copy, Fine, Loan, Member, Notification, Payment, Softcopy, Title, User, utcnow)
+from app.database import SessionLocal, get_db
+from app.models import (AuditLog, Copy, Fine, Loan, Member, Notification, Payment, Reservation, Softcopy, Title, User, utcnow)
 from app.security import current_user, roles, verify_password, create_token, hash_password, consume_login_attempt, clear_login_attempts, find_user_by_identifier
 from app.services import RuleViolation, issue_copy, return_loan, renew_loan, reserve_title, record_audit, notify_member
 from app.schemas.api import TitleIn, CopyIn, MemberIn, CirculationIn, ReturnIn
+from app.routes.common import page_user
 
 router = APIRouter()
+
+
+def live_snapshot(db: Session, user: User) -> str:
+    """Return a compact, comparable snapshot of the data this user can see.
+
+    The SSE stream sends an event whenever this string changes, so issue and
+    return actions reach every open student and staff screen without polling
+    application state in the browser.
+    """
+    if user.role == "member":
+        member = db.scalar(select(Member).where(Member.user_id == user.id))
+        if not member:
+            return "member:none"
+        loans = db.execute(select(Loan.id, Loan.status, Loan.due_date, Loan.return_date)
+                           .where(Loan.member_id == member.id)
+                           .order_by(Loan.id.desc()).limit(25)).all()
+        fines = db.scalar(select(func.count()).select_from(Fine).join(Loan).where(
+            Loan.member_id == member.id,
+            Fine.status.in_(["unpaid", "payment_requested"]))) or 0
+        holds = db.scalar(select(func.count()).select_from(Reservation).where(
+            Reservation.member_id == member.id,
+            Reservation.status.in_(["pending", "ready"]))) or 0
+        last_audit = db.scalar(select(func.max(AuditLog.id))) or 0
+        return json.dumps({
+            "loans": [[row[0], row[1], str(row[2]), str(row[3]) if row[3] else None] for row in loans],
+            "fines": fines,
+            "holds": holds,
+            "last_audit": last_audit,
+        }, sort_keys=True)
+    issued = db.scalar(select(func.count()).select_from(Copy).where(Copy.status == "issued")) or 0
+    available = db.scalar(select(func.count()).select_from(Copy).where(Copy.status == "available")) or 0
+    active = db.scalar(select(func.count()).select_from(Loan).where(Loan.status == "active")) or 0
+    overdue = db.scalar(select(func.count()).select_from(Loan).where(
+        Loan.status == "active", Loan.due_date < date.today())) or 0
+    pending = db.scalar(select(func.count()).select_from(Reservation).where(
+        Reservation.status == "pending")) or 0
+    last_loan = db.scalar(select(func.max(Loan.id))) or 0
+    last_audit = db.scalar(select(func.max(AuditLog.id))) or 0
+    return json.dumps({"issued": issued, "available": available, "active": active,
+                       "overdue": overdue, "pending": pending,
+                       "last_loan": last_loan, "last_audit": last_audit}, sort_keys=True)
+
+
+def _live_user(request: Request) -> User | None:
+    db = SessionLocal()
+    try:
+        return page_user(request, db)
+    except HTTPException:
+        return None
+    finally:
+        db.close()
+
+
+@router.get("/api/live")
+def live_updates(request: Request):
+    """Server-sent events stream that emits whenever circulation data changes."""
+    user = _live_user(request)
+    if not user:
+        raise HTTPException(401, "Sign in to receive live updates")
+    user_id = user.id
+
+    async def stream():
+        last = None
+        idle = 0
+        yield ": connected\n\n"
+        while True:
+            def read_snapshot():
+                db = SessionLocal()
+                try:
+                    current = db.get(User, user_id)
+                    if not current or current.status != "active":
+                        return None
+                    return live_snapshot(db, current)
+                finally:
+                    db.close()
+
+            snapshot = await run_in_threadpool(read_snapshot)
+            if snapshot is None:
+                return
+            if last is not None and snapshot != last:
+                idle = 0
+                yield f"event: update\ndata: {json.dumps({'at': utcnow().isoformat()})}\n\n"
+            else:
+                idle += 1
+                if idle >= 15:
+                    idle = 0
+                    yield ": keep-alive\n\n"
+            last = snapshot
+            await asyncio.sleep(2)
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache, no-store",
+        "X-Accel-Buffering": "no",
+        "Connection": "keep-alive",
+    })
+
 
 @router.post("/api/auth/token")
 def login(request: Request, email: str | None = Form(None, max_length=255), identifier: str | None = Form(None, max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):

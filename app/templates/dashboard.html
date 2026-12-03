@@ -3,6 +3,7 @@
 {% block description %}View current library collection, member, circulation, and overdue activity.{% endblock %}
 {% block heading %}Good day, {{ user.name.split(' ')[0] }}{% endblock %}
 {% block subheading %}A live snapshot of your collection, students, and circulation.{% endblock %}
+{% block body_attrs %} data-live-page{% endblock %}
 
 {% block content %}
 

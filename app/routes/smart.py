@@ -10,11 +10,12 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi import Request, Response
-from app.routes.common import templates
+from app.routes.common import optional_page_user, templates
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -26,7 +27,7 @@ from app.models import (
     BookRequest, BookRequestSupport, BookReview, ContentReport, Copy,
     CopyInspection, DiscussionComment, DiscussionContentReport, DiscussionGroup,
     DiscussionMembership, DiscussionPost, Loan, Member, Notification, NotificationPreference, ReadingNote,
-    ReadingProfile, SavedBook, SpaceBooking, StudySpace, Title, User, utcnow,
+    ReadingProfile, Reservation, SavedBook, SpaceBooking, StudySpace, Title, User, utcnow,
 )
 from app.security import current_user, roles
 from app.services import notify_member, record_audit
@@ -196,25 +197,83 @@ def smart_librarian(payload: AssistantQuestion, user: User = Depends(current_use
 
 
 @router.get("/copy/{barcode}", response_class=HTMLResponse)
-def copy_shelf_page(barcode: str, db: Session = Depends(get_db)):
+def copy_shelf_page(barcode: str, db: Session = Depends(get_db), request: Request = None):
     copy = db.scalar(select(Copy).options(joinedload(Copy.title), joinedload(Copy.shelf)).where(Copy.barcode == barcode))
     if not copy:
         raise HTTPException(404, "Copy not found")
     title = copy.title
     location = " · ".join(value for value in [copy.shelf.section if copy.shelf else None,
         copy.shelf.aisle if copy.shelf else None, copy.shelf.shelf_code if copy.shelf else None] if value) or "Ask library staff for location"
-    title_name, author_name, barcode_value, location_value, status_value = map(html.escape,
-        [title.title, title.author, copy.barcode, location, copy.status])
-    return HTMLResponse(f"""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title_name}</title>
+    if request is None:
+        # Kept for direct/template tests and internal callers without an HTTP request.
+        title_name, author_name, barcode_value, location_value, status_value = map(html.escape,
+            [title.title, title.author, copy.barcode, location, copy.status])
+        return HTMLResponse(f"""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title_name}</title>
 <body style="font:16px system-ui;max-width:42rem;margin:3rem auto;padding:1rem;color:#24332f"><main><h1>{title_name}</h1><p>By {author_name}</p><p>Copy: {barcode_value}</p><p>Location: {location_value}</p><p>Status: {status_value}</p><a href="/books">Search the catalog</a><p>Library staff must issue or return this copy.</p></main></body></html>""")
+    user = optional_page_user(request, db)
+    if not user:
+        target = f"/copy/{quote(barcode, safe='')}"
+        return RedirectResponse(f"/login?{urlencode({'next': target})}", 303)
+    member = user.member if user.role == "member" else None
+    active_loan = db.scalar(select(Loan).where(Loan.copy_id == copy.id, Loan.status == "active"))
+
+    can_borrow = can_return = False
+    unavailable_reason = ("Self-service is for student accounts. Staff can issue or return this copy from the circulation desk."
+                          if user.role != "member" else "Sign in to borrow or return this copy.")
+    if member:
+        active_count = db.scalar(select(func.count()).select_from(Loan).where(
+            Loan.member_id == member.id, Loan.status == "active")) or 0
+        if not settings.self_service_enabled:
+            unavailable_reason = "Self-service is turned off. Please ask library staff."
+        elif member.membership_status != "active":
+            unavailable_reason = "Your membership is not active. Please contact the library desk."
+        elif active_loan and active_loan.member_id == member.id:
+            can_return = True
+        elif active_loan:
+            unavailable_reason = "This copy is currently on loan to another student."
+        elif active_count >= member.borrow_limit:
+            unavailable_reason = f"You have reached your borrowing limit ({member.borrow_limit} books)."
+        elif copy.status == "available":
+            waiting = db.scalar(select(Reservation).where(
+                Reservation.title_id == copy.title_id,
+                Reservation.status == "pending").order_by(Reservation.reserved_at))
+            if waiting and waiting.member_id != member.id:
+                unavailable_reason = "This title is reserved for another student."
+            else:
+                can_borrow = True
+        elif copy.status == "reserved":
+            ready = db.scalar(select(Reservation).where(
+                Reservation.title_id == copy.title_id, Reservation.member_id == member.id,
+                Reservation.ready_copy_id == copy.id, Reservation.status == "ready"))
+            if ready:
+                can_borrow = True
+            else:
+                unavailable_reason = "This copy is reserved for another student."
+        else:
+            unavailable_reason = "This copy needs staff attention before it can be borrowed."
+
+    status_labels = {"available": "Available", "issued": "On loan", "reserved": "Reserved",
+                     "damaged": "Damaged", "lost": "Lost"}
+    status_classes = {"available": "text-bg-success", "issued": "text-bg-warning",
+                      "reserved": "text-bg-info", "damaged": "text-bg-danger", "lost": "text-bg-danger"}
+    return templates.TemplateResponse(request=request, name="copy.html", context={
+        "request": request, "user": user, "copy": copy, "title": title, "location": location,
+        "active_loan": active_loan, "can_borrow": can_borrow, "can_return": can_return,
+        "unavailable_reason": unavailable_reason,
+        "status_label": status_labels.get(copy.status, copy.status.title()),
+        "status_class": status_classes.get(copy.status, "text-bg-secondary"),
+        "due_date": date.today() + timedelta(days=settings.loan_days),
+        "message": request.query_params.get("message"),
+        "error": request.query_params.get("error"),
+    })
 
 
 @router.get("/c/{copy_id}", response_class=HTMLResponse)
-def copy_qr_landing(copy_id: int, db: Session = Depends(get_db)):
+def copy_qr_landing(copy_id: int, db: Session = Depends(get_db), request: Request = None):
     copy = db.get(Copy, copy_id)
     if not copy:
         raise HTTPException(404, "Copy not found")
-    return copy_shelf_page(copy.barcode, db)
+    return copy_shelf_page(copy.barcode, db, request)
 
 
 @router.get("/api/copies/{copy_id}/qr.svg")

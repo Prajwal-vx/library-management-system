@@ -15,6 +15,49 @@
     });
   }
 
+  // Ask before consequential actions. Forms opt in with data-confirm and optional
+  // data-confirm-title / data-confirm-label / data-confirm-variant attributes.
+  const confirmDialog = document.querySelector("#confirm-dialog");
+  let pendingConfirmForm = null;
+  let approvedForm = null;
+
+  const showConfirmation = (form) => {
+    const message = form.dataset.confirm || "Are you sure you want to continue?";
+    if (!confirmDialog || typeof confirmDialog.showModal !== "function") {
+      if (window.confirm(message)) {
+        approvedForm = form;
+        form.requestSubmit();
+      }
+      return;
+    }
+    const title = confirmDialog.querySelector("#confirm-dialog-title");
+    const body = confirmDialog.querySelector("#confirm-dialog-message");
+    const accept = confirmDialog.querySelector("[data-confirm-accept]");
+    const dismiss = confirmDialog.querySelector("[data-confirm-cancel]");
+    if (title) title.textContent = form.dataset.confirmTitle || "Please confirm";
+    if (body) body.textContent = message;
+    if (dismiss) dismiss.textContent = form.dataset.confirmCancelLabel || "Cancel";
+    if (accept) {
+      accept.textContent = form.dataset.confirmLabel || "Confirm";
+      const variant = form.dataset.confirmVariant === "primary" ? "primary" : "danger";
+      accept.classList.toggle("btn-primary", variant === "primary");
+      accept.classList.toggle("btn-danger", variant === "danger");
+    }
+    pendingConfirmForm = form;
+    confirmDialog.returnValue = "";
+    confirmDialog.showModal();
+    confirmDialog.querySelector("[data-confirm-cancel]")?.focus();
+  };
+
+  confirmDialog?.addEventListener("close", () => {
+    const form = pendingConfirmForm;
+    pendingConfirmForm = null;
+    if (confirmDialog.returnValue === "confirm" && form) {
+      approvedForm = form;
+      form.requestSubmit();
+    }
+  });
+
   // Give every POST a predictable "working" state without changing its server-side behaviour.
   const restoreSubmit = () => {
     document.querySelectorAll("form[data-submitting]").forEach((form) => {
@@ -36,6 +79,12 @@
 
   document.querySelectorAll("form[method='post']").forEach((form) => {
     form.addEventListener("submit", (event) => {
+      if (form.dataset.confirm && approvedForm !== form) {
+        event.preventDefault();
+        showConfirmation(form);
+        return;
+      }
+      approvedForm = null;
       if (form.dataset.submitting === "true") {
         event.preventDefault();
         return;
@@ -58,6 +107,13 @@
         text.textContent = button.dataset.loadingText || button.textContent.trim();
         button.replaceChildren(spinner, text);
       }
+    });
+    // If HTML validation stops the approved submission, ask again next time.
+    form.addEventListener("invalid", () => {
+      if (approvedForm === form) approvedForm = null;
+    }, true);
+    form.addEventListener("reset", () => {
+      if (approvedForm === form) approvedForm = null;
     });
   });
 

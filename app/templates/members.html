@@ -54,6 +54,7 @@
                     <th scope="col">Limit</th>
                     <th scope="col">Status</th>
                     <th scope="col">Active loans</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -65,10 +66,11 @@
                     <td data-label="Limit">{{ m.borrow_limit }}</td>
                     <td data-label="Status"><span class="badge {{ 'text-bg-success' if m.membership_status == 'active' else 'text-bg-secondary' }}">{{ m.membership_status|title }}</span></td>
                     <td data-label="Active loans">{{ loan_counts[m.id] }}</td>
+                    <td data-label="Actions"><a class="btn btn-sm btn-outline-secondary" href="/members/{{ m.id }}/reset-password">Reset password</a></td>
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="6"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-members"/></svg><strong>No students yet</strong><span>Register a student using the form above to get started.</span></div></td>
+                    <td colspan="7"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-members"/></svg><strong>No students yet</strong><span>Register a student using the form above to get started.</span></div></td>
                 </tr>
                 {% endfor %}
             </tbody>

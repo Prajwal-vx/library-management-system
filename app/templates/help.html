@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Help with signing in, display settings, accessibility, borrowing, and contacting the WCBT library desk.">
+    <meta name="theme-color" content="#792b43">
+    {% include "_display_prefs_head.html" %}
+    <title>Help &amp; accessibility · SMART LIBRARY</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/style.css" rel="stylesheet">
+</head>
+<body class="help-page">
+    <a class="skip-link" href="#help-content">Skip to help content</a>
+
+    <main class="help-shell" id="help-content">
+        <header class="help-header">
+            <a class="brand" href="/" aria-label="SMART LIBRARY home" title="Go to home">
+                <span class="brand-logo-frame"><img class="brand-logo" src="/static/wcbt-logo-mark.png" alt=""></span>
+                <span class="brand-name">SMART LIBRARY<small>WCBT</small></span>
+            </a>
+            <div class="d-flex align-items-center gap-2">
+                {% include "_display_settings.html" %}
+                <a class="btn btn-outline-secondary" href="/login">Back to sign in</a>
+            </div>
+        </header>
+
+        <p class="eyebrow">Support</p>
+        <h1>Help &amp; accessibility</h1>
+        <p class="help-lead">Short answers for signing in, making the library easier to read, and getting help from the desk.</p>
+
+        <nav class="help-contents" aria-label="Help topics">
+            <a href="#signing-in">Signing in</a>
+            <a href="#password-help">Password help</a>
+            <a href="#display">Display settings</a>
+            <a href="#keyboard">Keyboard &amp; screen readers</a>
+            <a href="#borrowing">Borrowing &amp; fines</a>
+            <a href="#contact">Contact</a>
+        </nav>
+
+        <section class="help-card" id="signing-in" aria-labelledby="signing-in-heading">
+            <h2 id="signing-in-heading">Signing in</h2>
+            <ul>
+                <li><strong>Students</strong> can sign in with their library ID or email address.</li>
+                <li><strong>Staff</strong> sign in with their email address.</li>
+                <li>Passwords are case-sensitive. Use the <strong>Show password</strong> button if you need to check what you typed.</li>
+                <li>On a shared device, sign out when you finish.</li>
+            </ul>
+        </section>
+
+        <section class="help-card" id="password-help" aria-labelledby="password-help-heading">
+            <h2 id="password-help-heading">Forgot your password?</h2>
+            <p>For security, password resets are handled by library staff. Bring your student or staff ID to the library desk and ask for a reset.</p>
+            {% if help_email or help_phone %}
+                <p>You can also contact the desk:</p>
+                <ul>
+                    {% if help_email %}<li>Email: <a href="mailto:{{ help_email }}">{{ help_email }}</a></li>{% endif %}
+                    {% if help_phone %}<li>Phone: <a href="tel:{{ help_phone }}">{{ help_phone }}</a></li>{% endif %}
+                </ul>
+            {% endif %}
+            <p class="help-note">Staff can reset a member password from the <strong>Students</strong> page. Ask them to share the new password securely and change it after signing in.</p>
+        </section>
+
+        <section class="help-card" id="display" aria-labelledby="display-heading">
+            <h2 id="display-heading">Display settings</h2>
+            <p>Use the <strong>Display settings</strong> button in the top-right corner of any page to:</p>
+            <ul>
+                <li>Make text <strong>large</strong> or <strong>largest</strong>.</li>
+                <li>Turn on <strong>high contrast</strong> for stronger colours and borders.</li>
+                <li>Turn on <strong>reduced motion</strong> to stop animations and smooth scrolling.</li>
+            </ul>
+            <p>Your choices are saved on this device and apply the next time you visit.</p>
+        </section>
+
+        <section class="help-card" id="keyboard" aria-labelledby="keyboard-heading">
+            <h2 id="keyboard-heading">Keyboard &amp; screen readers</h2>
+            <ul>
+                <li>Press <kbd>Tab</kbd> to move through links, buttons, and fields. <kbd>Shift</kbd> + <kbd>Tab</kbd> moves back.</li>
+                <li>The first <kbd>Tab</kbd> on a page offers <strong>Skip to main content</strong>.</li>
+                <li>Press <kbd>Enter</kbd> or <kbd>Space</kbd> to activate the focused control.</li>
+                <li>Press <kbd>Escape</kbd> to close the navigation menu or display settings.</li>
+                <li>Icon-only buttons have text labels for screen readers.</li>
+            </ul>
+        </section>
+
+        <section class="help-card" id="borrowing" aria-labelledby="borrowing-heading">
+            <h2 id="borrowing-heading">Borrowing &amp; fines</h2>
+            <ul>
+                <li><strong>My library</strong> shows your active loans and any outstanding fines.</li>
+                <li><strong>Scan &amp; borrow</strong> lets you borrow or return a copy yourself: scan the QR label on the book, or type its barcode. Changes appear on your loans list right away.</li>
+                <li><strong>Books</strong> lets you search the catalogue and reserve a title.</li>
+                <li><strong>Reservations</strong> shows every hold and lets you cancel one you no longer need.</li>
+                <li>Ask the desk if a due date or fine does not look right, or if a copy needs repair.</li>
+            </ul>
+        </section>
+
+        <section class="help-card" id="contact" aria-labelledby="contact-heading">
+            <h2 id="contact-heading">Contact the library desk</h2>
+            {% if help_email or help_phone %}
+                <ul>
+                    {% if help_email %}<li>Email: <a href="mailto:{{ help_email }}">{{ help_email }}</a></li>{% endif %}
+                    {% if help_phone %}<li>Phone: <a href="tel:{{ help_phone }}">{{ help_phone }}</a></li>{% endif %}
+                </ul>
+            {% else %}
+                <p>Contact the WCBT library desk for help with access, loans, fines, or your account.</p>
+            {% endif %}
+            <p class="help-note">Never share your password with anyone. Library staff will never ask you to send it in a message.</p>
+        </section>
+
+        <footer class="help-footer"><strong>SMART LIBRARY</strong> · Beyond Books. Beyond Boundaries. · <a href="/">Home</a></footer>
+    </main>
+
+    <script src="/static/preferences.js" defer></script>
+</body>
+</html>

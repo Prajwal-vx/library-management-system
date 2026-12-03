@@ -27,7 +27,10 @@
                     <td data-label="Copy">{% if copy %}<span class="mono">{{ copy.barcode }}</span>{% else %}<span class="text-secondary">Not assigned</span>{% endif %}</td>
                     <td data-label="Action">
                         {% if hold.status in ['pending', 'ready'] %}
-                        <form method="post" action="/reservations/{{ hold.id }}/cancel">
+                        <form method="post" action="/reservations/{{ hold.id }}/cancel"
+                              data-confirm="Cancel this reservation? The copy will be offered to the next person waiting."
+                              data-confirm-title="Cancel reservation?" data-confirm-label="Cancel reservation"
+                              data-confirm-cancel-label="Keep reservation" data-confirm-variant="danger">
                             <button class="btn btn-sm btn-outline-secondary" type="submit" title="Cancel reservation" data-loading-text="Cancelling…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-close"/></svg>Cancel</button>
                         </form>
                         {% else %}—{% endif %}

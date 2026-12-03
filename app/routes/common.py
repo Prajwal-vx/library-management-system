@@ -27,6 +27,13 @@ def page_user(request: Request, db: Session) -> User:
     except (jwt.PyJWTError, ValueError, TypeError, KeyError):
         raise HTTPException(303, headers={"Location": "/login"})
 
+def optional_page_user(request: Request, db: Session) -> User | None:
+    """Return the signed-in user, or None for public pages that also show member actions."""
+    try:
+        return page_user(request, db)
+    except HTTPException:
+        return None
+
 def page_role(user: User, *allowed: str) -> None:
     if user.role not in allowed:
         raise HTTPException(403, "Access denied")

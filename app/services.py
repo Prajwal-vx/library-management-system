@@ -56,7 +56,8 @@ def reserve_title(db: Session, member: Member, title: Title) -> Reservation:
                       f"A copy of '{title.title}' is ready for pickup. Barcode: {available.barcode}.")
     return hold
 
-def issue_copy(db: Session, member: Member, copy: Copy, actor: User, today: date | None = None) -> Loan:
+def issue_copy(db: Session, member: Member, copy: Copy, actor: User,
+               today: date | None = None, source: str = "staff") -> Loan:
     today = today or date.today()
     # Lock the copy row where the database supports row-level locking.
     copy = db.scalar(select(Copy).where(Copy.id == copy.id).with_for_update())
@@ -83,10 +84,12 @@ def issue_copy(db: Session, member: Member, copy: Copy, actor: User, today: date
     elif reservation: reservation.status = "fulfilled"
     db.add(loan); db.flush()
     record_audit(db, actor, "loan.issued", "loan", loan.id,
-                 {"member_id": member.id, "copy_id": copy.id, "due_date": str(loan.due_date)})
+                 {"member_id": member.id, "copy_id": copy.id, "due_date": str(loan.due_date),
+                  "source": source})
     return loan
 
-def return_loan(db: Session, loan: Loan, actor: User, condition: str = "ok", today: date | None = None) -> Fine | None:
+def return_loan(db: Session, loan: Loan, actor: User, condition: str = "ok",
+                today: date | None = None, source: str = "staff") -> Fine | None:
     today = today or date.today()
     if loan.status != "active": raise RuleViolation("Loan is already closed")
     if condition not in {"ok", "damaged", "lost"}: raise RuleViolation("Condition must be ok, damaged, or lost")
@@ -110,7 +113,8 @@ def return_loan(db: Session, loan: Loan, actor: User, condition: str = "ok", tod
                       f"A copy of '{copy.title.title}' is ready for pickup.")
     db.flush()
     record_audit(db, actor, "loan.returned", "loan", loan.id,
-                 {"condition": condition, "fine_amount": fine.amount if fine else 0})
+                 {"condition": condition, "fine_amount": fine.amount if fine else 0,
+                  "source": source})
     return fine
 
 def renew_loan(db: Session, loan: Loan, today: date | None = None) -> Loan:

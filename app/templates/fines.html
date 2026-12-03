@@ -35,7 +35,9 @@
                     </td>
                     <td>
                         {% if f.status in ['unpaid', 'payment_requested'] %}
-                            <form method="post" action="/fines/{{ f.id }}/pay">
+                            <form method="post" action="/fines/{{ f.id }}/pay"
+                                  data-confirm="Record this payment as received? The fine will be marked paid and this cannot be undone."
+                                  data-confirm-title="Confirm payment" data-confirm-label="Record payment" data-confirm-variant="primary">
                                 <button class="btn btn-sm btn-outline-primary" type="submit" data-loading-text="Recording…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-check"/></svg>Confirm payment received</button>
                             </form>
                         {% endif %}

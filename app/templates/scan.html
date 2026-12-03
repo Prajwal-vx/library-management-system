@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Scan &amp; borrow{% endblock %}
+{% block description %}Scan a copy barcode to borrow or return a book yourself.{% endblock %}
+{% block heading %}Scan &amp; borrow{% endblock %}
+{% block subheading %}Borrow or return a book in seconds — no need to visit the desk.{% endblock %}
+{% block body_attrs %} data-live-page{% endblock %}
+
+{% block content %}
+{% if not self_service_enabled %}
+<div class="alert alert-warning" role="status">Self-service is currently turned off. Please ask library staff to issue or return books.</div>
+{% endif %}
+<div class="row g-3 align-items-start">
+    <div class="col-lg-5">
+        <section class="card panel" aria-labelledby="scan-heading">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h5 mb-0" id="scan-heading">Scan a copy</h2>
+                    <span class="live-status" data-live-status aria-live="polite">Live updates on</span>
+                </div>
+                <p class="text-secondary">Type the barcode printed on the book, or scan the QR label with your phone camera.</p>
+                <form method="get" action="/scan" class="d-flex gap-2">
+                    <div class="flex-grow-1">
+                        <label class="visually-hidden" for="scan-barcode">Copy barcode</label>
+                        <input class="form-control" id="scan-barcode" name="barcode" type="text" inputmode="text" autocomplete="off" maxlength="80" placeholder="e.g. WCBT-000123" required autofocus>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Open</button>
+                </form>
+                <p class="small text-secondary mt-3 mb-0">The next screen tells you whether you can borrow or return that copy.</p>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-7">
+        <section class="card panel" aria-labelledby="active-loans-heading">
+            <div class="card-body">
+                <h2 class="h5" id="active-loans-heading">Your borrowed books</h2>
+                {% if loans %}
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Title</th>
+                                <th scope="col">Copy</th>
+                                <th scope="col">Due</th>
+                                <th scope="col"><span class="visually-hidden">Return</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for loan in loans %}
+                            <tr>
+                                <td class="fw-semibold">
+                                    <a href="/copy/{{ loan.copy.barcode }}">{{ loan.copy.title.title }}</a>
+                                    {% if loan.due_date < today %}<span class="badge text-bg-danger ms-1">Overdue</span>{% endif %}
+                                </td>
+                                <td class="mono small">{{ loan.copy.barcode }}</td>
+                                <td>{{ loan.due_date }}</td>
+                                <td class="text-end">
+                                    <form method="post" action="/self-service/return" class="d-inline"
+                                          data-confirm="Return “{{ loan.copy.title.title }}” now?"
+                                          data-confirm-title="Return this book" data-confirm-label="Return" data-confirm-variant="primary">
+                                        <input type="hidden" name="barcode" value="{{ loan.copy.barcode }}">
+                                        <input type="hidden" name="condition" value="ok">
+                                        <button class="btn btn-sm btn-outline-primary" type="submit" data-loading-text="Returning…">Return</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary mb-0">You have no books on loan. Scan a copy to borrow one.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+<div class="display-settings" data-display-settings>
+  <button class="btn btn-icon btn-outline-secondary display-settings-toggle" type="button"
+          aria-expanded="false" aria-controls="display-settings-panel"
+          aria-label="Display settings" title="Display settings">
+    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="4" r="2"/><path d="M5 8h14"/><path d="M12 8v6"/><path d="m8 21 4-7 4 7"/>
+    </svg>
+  </button>
+  <div class="display-settings-panel" id="display-settings-panel" role="dialog"
+       aria-labelledby="display-settings-title" hidden>
+    <div class="display-settings-head">
+      <h2 id="display-settings-title">Display settings</h2>
+      <button class="btn btn-icon btn-sm btn-outline-secondary" type="button"
+              data-display-close aria-label="Close display settings" title="Close display settings">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="display-settings-intro">Make the library easier to read. Your choices are saved on this device.</p>
+
+    <fieldset>
+      <legend>Text size</legend>
+      <div class="segmented" role="group" aria-label="Text size">
+        <button type="button" data-pref="textSize" data-value="default" aria-pressed="true">Default</button>
+        <button type="button" data-pref="textSize" data-value="large" aria-pressed="false">Large</button>
+        <button type="button" data-pref="textSize" data-value="xlarge" aria-pressed="false">Largest</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Contrast</legend>
+      <div class="segmented" role="group" aria-label="Contrast">
+        <button type="button" data-pref="contrast" data-value="default" aria-pressed="true">Default</button>
+        <button type="button" data-pref="contrast" data-value="high" aria-pressed="false">High contrast</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Motion</legend>
+      <div class="segmented" role="group" aria-label="Motion">
+        <button type="button" data-pref="motion" data-value="default" aria-pressed="true">Default</button>
+        <button type="button" data-pref="motion" data-value="reduced" aria-pressed="false">Reduced motion</button>
+      </div>
+    </fieldset>
+
+    <p class="display-settings-status" role="status" aria-live="polite" data-display-status></p>
+    <button class="btn btn-sm btn-outline-secondary w-100" type="button" data-display-reset>Reset to defaults</button>
+  </div>
+</div>

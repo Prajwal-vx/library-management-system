@@ -112,7 +112,7 @@
 
                     <td>
                         {% for c in copies_by_title[t.id] %}
-                            <div class="small"><span class="mono">{{ c.barcode }}</span> · {{ c.shelf.shelf_code if c.shelf else 'No shelf assigned' }} · {{ c.status|title }}
+                            <div class="small">{% if user.role == 'member' %}<a class="mono" href="/copy/{{ c.barcode }}" title="Open this copy to borrow or return">{{ c.barcode }}</a>{% else %}<span class="mono">{{ c.barcode }}</span>{% endif %} · {{ c.shelf.shelf_code if c.shelf else 'No shelf assigned' }} · {{ c.status|title }}
                                 {% if user.role != 'member' %}<a href="/api/copies/{{ c.id }}/qr.svg" target="_blank" rel="noopener">QR label</a>{% endif %}
                             </div>
                         {% endfor %}

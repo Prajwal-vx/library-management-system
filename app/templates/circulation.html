@@ -3,6 +3,7 @@
 {% block description %}Issue, renew, and return library books and manage active loans.{% endblock %}
 {% block heading %}Issue & return{% endblock %}
 {% block subheading %}Choose a member and scan a copy barcode to issue it, then manage active loans below.{% endblock %}
+{% block body_attrs %} data-live-page{% endblock %}
 
 {% block content %}
 
@@ -35,7 +36,7 @@
 
 <div class="card panel">
     <div class="card-body">
-        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>Active loans</h2>
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>Active loans <span class="live-status ms-2" data-live-status aria-live="polite">Live updates on</span></h2>
         <div class="table-responsive">
             <table class="table">
                 <thead>
@@ -69,7 +70,9 @@
 
                         <td>
                             <div class="loan-actions d-flex flex-wrap gap-2">
-                                <form method="post" action="/circulation/{{ l.id }}/return">
+                                <form method="post" action="/circulation/{{ l.id }}/return"
+                                      data-confirm="Return this copy and close the loan? The condition you selected will be recorded."
+                                      data-confirm-title="Return this copy?" data-confirm-label="Return copy" data-confirm-variant="primary">
                                     <select name="condition" class="form-select form-select-sm" aria-label="Copy condition on return">
                                         <option value="ok">Good</option>
                                         <option value="damaged">Damaged</option>

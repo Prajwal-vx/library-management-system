@@ -3,14 +3,15 @@
 {% block description %}View your current library loans and outstanding fines.{% endblock %}
 {% block heading %}My library{% endblock %}
 {% block subheading %}Your active loans and fines, all in one place.{% endblock %}
+{% block body_attrs %} data-live-page{% endblock %}
 
 {% block content %}
 
-<div class="member-actions mb-3"><a class="btn btn-outline-primary" href="/books"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg>Browse & reserve books</a><a class="btn btn-outline-secondary" href="/reservations"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reservations"/></svg>My reservations & history</a></div>
+<div class="member-actions mb-3">{% if self_service_enabled %}<a class="btn btn-primary" href="/scan"><svg class="nav-icon" aria-hidden="true"><use href="#icon-circulation"/></svg>Scan &amp; borrow</a>{% endif %}<a class="btn btn-outline-primary" href="/books"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg>Browse & reserve books</a><a class="btn btn-outline-secondary" href="/reservations"><svg class="nav-icon" aria-hidden="true"><use href="#icon-reservations"/></svg>My reservations & history</a></div>
 
 <div class="card panel mb-3">
     <div class="card-body">
-        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>My borrowed books</h2>
+        <h2 class="h5"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>My borrowed books <span class="live-status ms-2" data-live-status aria-live="polite">Live updates on</span></h2>
         <div class="table-responsive">
             <table class="table">
                 <thead>
@@ -19,12 +20,13 @@
                         <th scope="col">Copy</th>
                         <th scope="col">Due date</th>
                         <th scope="col">Status</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for l in loans %}
                     <tr>
-                        <td>{{ l.copy.title.title }}</td>
+                        <td><a href="/copy/{{ l.copy.barcode }}">{{ l.copy.title.title }}</a></td>
                         <td class="mono">{{ l.copy.barcode }}</td>
                         <td class="nowrap">{{ l.due_date }}</td>
                         <td>
@@ -34,10 +36,21 @@
                                 <span class="badge text-bg-success">On loan</span>
                             {% endif %}
                         </td>
+                        <td class="text-end">
+                            {% if self_service_enabled %}
+                            <form method="post" action="/self-service/return" class="d-inline"
+                                  data-confirm="Return “{{ l.copy.title.title }}” now?"
+                                  data-confirm-title="Return this book" data-confirm-label="Return" data-confirm-variant="primary">
+                                <input type="hidden" name="barcode" value="{{ l.copy.barcode }}">
+                                <input type="hidden" name="condition" value="ok">
+                                <button class="btn btn-sm btn-outline-primary" type="submit" data-loading-text="Returning…">Return</button>
+                            </form>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="4"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-inbox"/></svg><strong>No books on loan</strong><span>Browse the catalog and reserve a title to get started.</span></div></td>
+                        <td colspan="5"><div class="empty-state"><svg class="nav-icon" aria-hidden="true"><use href="#icon-inbox"/></svg><strong>No books on loan</strong><span>Browse the catalog and reserve a title to get started.</span></div></td>
                     </tr>
                     {% endfor %}
                 </tbody>

@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     ai_base_url: str = ""
     ai_model: str = ""
     public_base_url: str = "http://127.0.0.1:8000"
+    # Optional contact details shown on the public help page.
+    library_help_email: str = ""
+    library_help_phone: str = ""
+    # Allow members to borrow and return copies from the QR/copy page.
+    self_service_enabled: bool = True
     # Secure is the safe default. Plain-HTTP local development may opt out explicitly.
     cookie_secure: bool = True
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

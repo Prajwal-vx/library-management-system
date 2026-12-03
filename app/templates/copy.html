@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ title.title }}{% endblock %}
+{% block description %}Borrow or return this copy of {{ title.title }}.{% endblock %}
+{% block heading %}{{ title.title }}{% endblock %}
+{% block subheading %}Scan result for copy {{ copy.barcode }}.{% endblock %}
+{% block body_attrs %} data-live-page{% endblock %}
+
+{% block content %}
+<div class="row g-3 align-items-start">
+    <div class="col-lg-7">
+        <section class="card panel" aria-labelledby="copy-details-heading">
+            <div class="card-body">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    <span class="badge {{ status_class }}">{{ status_label }}</span>
+                    <span class="small text-secondary">Copy <span class="mono">{{ copy.barcode }}</span></span>
+                </div>
+                <h2 class="h4" id="copy-details-heading">{{ title.title }}</h2>
+                <p class="text-secondary mb-3">
+                    {{ title.author }}{% if title.published_year %} · {{ title.published_year }}{% endif %}
+                    {% if title.category %} · {{ title.category }}{% endif %}
+                </p>
+                <dl class="row mb-3">
+                    <dt class="col-sm-4">Shelf location</dt>
+                    <dd class="col-sm-8">{{ location }}</dd>
+                    <dt class="col-sm-4">Barcode</dt>
+                    <dd class="col-sm-8 mono">{{ copy.barcode }}</dd>
+                    {% if active_loan %}
+                    <dt class="col-sm-4">On loan</dt>
+                    <dd class="col-sm-8">Due back {{ active_loan.due_date }}</dd>
+                    {% endif %}
+                </dl>
+                {% if title.description %}<p class="mb-3">{{ title.description }}</p>{% endif %}
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-outline-primary" href="/books"><svg class="nav-icon" aria-hidden="true"><use href="#icon-search"/></svg>Search the catalogue</a>
+                    {% if user.role != 'member' %}<a class="btn btn-outline-secondary" href="/circulation"><svg class="nav-icon" aria-hidden="true"><use href="#icon-circulation"/></svg>Issue &amp; return desk</a>{% endif %}
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <section class="card panel" aria-labelledby="copy-action-heading">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h5 mb-0" id="copy-action-heading">{% if can_borrow %}Borrow this book{% elif can_return %}Return this book{% else %}Self-service{% endif %}</h2>
+                    <span class="live-status" data-live-status aria-live="polite">Live updates on</span>
+                </div>
+                {% if can_borrow %}
+                    <p class="text-secondary">You can take this copy now. It will be due back on <strong>{{ due_date }}</strong>.</p>
+                    <form method="post" action="/self-service/borrow"
+                          data-confirm="Borrow “{{ title.title }}”? It will be due back on {{ due_date }}."
+                          data-confirm-title="Borrow this book" data-confirm-label="Borrow" data-confirm-variant="primary">
+                        <input type="hidden" name="barcode" value="{{ copy.barcode }}">
+                        <button class="btn btn-primary w-100" type="submit" data-loading-text="Borrowing…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-books"/></svg>Borrow this book</button>
+                    </form>
+                {% elif can_return %}
+                    <p class="text-secondary">This copy is on your account. Return it here and your loan will close immediately.</p>
+                    <form method="post" action="/self-service/return"
+                          data-confirm="Return “{{ title.title }}” now?"
+                          data-confirm-title="Return this book" data-confirm-label="Return" data-confirm-variant="primary">
+                        <input type="hidden" name="barcode" value="{{ copy.barcode }}">
+                        <div class="mb-3">
+                            <label class="form-label" for="return-condition">Condition</label>
+                            <select class="form-select" id="return-condition" name="condition">
+                                <option value="ok">Good condition</option>
+                                <option value="damaged">Damaged — needs staff attention</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary w-100" type="submit" data-loading-text="Returning…"><svg class="nav-icon" aria-hidden="true"><use href="#icon-inbox"/></svg>Return this book</button>
+                    </form>
+                {% else %}
+                    <p class="text-secondary mb-0">{{ unavailable_reason }}</p>
+                    {% if user.role != 'member' %}<a class="btn btn-outline-primary mt-3" href="/circulation">Open issue &amp; return</a>{% endif %}
+                {% endif %}
+            </div>
+        </section>
+
+        <p class="small text-secondary mt-3 mb-0">Need help? Visit the library desk or read the <a href="/help">help page</a>.</p>
+    </div>
+</div>
+{% endblock %}

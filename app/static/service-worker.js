@@ -1,5 +1,5 @@
-const VERSION = "shelfwise-v2";
-const ESSENTIALS = ["/static/style.css", "/static/app.js", "/static/favicon.svg", "/static/manifest.webmanifest", "/static/offline.html"];
+const VERSION = "shelfwise-v4";
+const ESSENTIALS = ["/static/style.css", "/static/app.js", "/static/preferences.js", "/static/live.js", "/static/favicon.svg", "/static/manifest.webmanifest", "/static/offline.html"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ESSENTIALS)));

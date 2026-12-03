@@ -1,0 +1,9 @@
+<script>
+  try {
+    var storedDisplay = JSON.parse(localStorage.getItem("smart-library.display") || "{}");
+    var displayRoot = document.documentElement;
+    if (["default", "large", "xlarge"].indexOf(storedDisplay.textSize) !== -1) displayRoot.dataset.textSize = storedDisplay.textSize;
+    if (["default", "high"].indexOf(storedDisplay.contrast) !== -1) displayRoot.dataset.contrast = storedDisplay.contrast;
+    if (["default", "reduced"].indexOf(storedDisplay.motion) !== -1) displayRoot.dataset.reduceMotion = storedDisplay.motion === "reduced" ? "true" : "false";
+  } catch (error) {}
+</script>

@@ -1,7 +1,7 @@
 from datetime import date
 import re
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode, urlsplit
 import uuid
 import struct
 from fastapi import APIRouter, Depends, HTTPException, Request, Form, File, Query, UploadFile
@@ -22,6 +22,15 @@ router = APIRouter()
 
 def _redirect_with_message(path: str, kind: str, text: str) -> RedirectResponse:
     return RedirectResponse(f"{path}?{urlencode({kind: text})}", status_code=303)
+
+def _safe_next_path(value: str | None) -> str:
+    """Allow only same-site paths as post-login destinations."""
+    if not value or "\\" in value or "\r" in value or "\n" in value:
+        return "/"
+    parts = urlsplit(value)
+    if parts.scheme or parts.netloc or not parts.path.startswith("/") or parts.path.startswith("//"):
+        return "/"
+    return parts.path + (f"?{parts.query}" if parts.query else "")
 
 def _profile_image_format_and_dimensions(raw: bytes) -> tuple[str, int, int] | None:
     if raw.startswith(b"\x89PNG\r\n\x1a\n") and len(raw) >= 24 and raw[12:16] == b"IHDR":
@@ -53,28 +62,41 @@ def _profile_image_format_and_dimensions(raw: bytes) -> tuple[str, int, int] | N
         return None
     return None
 
+@router.get("/help", response_class=HTMLResponse)
+def help_page(request: Request):
+    return templates.TemplateResponse(request=request, name="help.html", context={
+        "request": request,
+        "help_email": settings.library_help_email,
+        "help_phone": settings.library_help_phone,
+    })
+
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request): return templates.TemplateResponse(request=request, name="login.html", context={
-    "request": request, "error": None, "identifier": "",
-    "success": "Your password was changed. Sign in with your new password." if request.query_params.get("message") == "password-updated" else None,
-})
+def login_page(request: Request):
+    next_path = _safe_next_path(request.query_params.get("next"))
+    return templates.TemplateResponse(request=request, name="login.html", context={
+        "request": request, "error": None, "identifier": "",
+        "next": "" if next_path == "/" else next_path,
+        "success": "Your password was changed. Sign in with your new password." if request.query_params.get("message") == "password-updated" else None,
+    })
 
 @router.post("/login", response_class=HTMLResponse)
-def login_form(request: Request, identifier: str | None = Form(None, max_length=255), email: str | None = Form(None, max_length=255), password: str = Form(max_length=128), db: Session = Depends(get_db)):
+def login_form(request: Request, identifier: str | None = Form(None, max_length=255), email: str | None = Form(None, max_length=255), password: str = Form(max_length=128), next: str | None = Form(None), db: Session = Depends(get_db)):
     identity = (identifier or email or "").strip()
+    next_path = _safe_next_path(next)
+    next_value = "" if next_path == "/" else next_path
     client_key = f"{request.client.host if request.client else 'unknown'}:{identity.lower()}"
     retry_after = consume_login_attempt(client_key)
     if retry_after:
         wait = f"{retry_after} seconds" if retry_after < 60 else f"about {(retry_after + 59) // 60} minutes"
         message = f"Too many sign-in attempts. Please try again in {wait}. If you need help sooner, contact the WCBT library desk."
         return templates.TemplateResponse(request=request, name="login.html", context={
-            "request": request, "error": message, "identifier": identity, "success": None,
+            "request": request, "error": message, "identifier": identity, "success": None, "next": next_value,
         }, status_code=429, headers={"Retry-After": str(retry_after)})
     user = find_user_by_identifier(db, identity)
     if not user or user.status != "active" or not verify_password(password, user.password_hash):
-        return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": "Email or password is incorrect."}, status_code=401)
+        return templates.TemplateResponse(request=request, name="login.html", context={"request": request, "error": "Email or password is incorrect.", "identifier": identity, "success": None, "next": next_value}, status_code=401)
     clear_login_attempts(client_key)
-    response = RedirectResponse("/", status_code=303); response.set_cookie("lms_token", create_token(user), httponly=True, samesite="lax", secure=settings.cookie_secure, max_age=settings.access_token_minutes*60, path="/")
+    response = RedirectResponse(next_path, status_code=303); response.set_cookie("lms_token", create_token(user), httponly=True, samesite="lax", secure=settings.cookie_secure, max_age=settings.access_token_minutes*60, path="/")
     return response
 
 @router.post("/logout")
@@ -202,7 +224,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         member = db.scalar(select(Member).where(Member.user_id == user.id))
         loans = db.scalars(select(Loan).options(joinedload(Loan.copy).joinedload(Copy.title)).where(Loan.member_id == member.id, Loan.status == "active")).all()
         fines = db.scalars(select(Fine).join(Loan).where(Loan.member_id == member.id, Fine.status.in_(["unpaid", "payment_requested"]))).all()
-        return templates.TemplateResponse(request=request, name="member.html", context={"request":request,"user":user,"loans":loans,"fines":fines,"today":date.today()})
+        return templates.TemplateResponse(request=request, name="member.html", context={"request":request,"user":user,"loans":loans,"fines":fines,"today":date.today(),"self_service_enabled":settings.self_service_enabled})
     cards = {"titles": db.scalar(select(func.count()).select_from(Title).where(Title.deleted_at.is_(None))) or 0,
              "copies": db.scalar(select(func.count()).select_from(Copy)) or 0,
              "issued": db.scalar(select(func.count()).select_from(Copy).where(Copy.status=="issued")) or 0,
@@ -274,6 +296,35 @@ def member_create(request:Request,name:str=Form(min_length=1,max_length=120),ema
     except (ValueError,IntegrityError):
         db.rollback();raise HTTPException(400,"Check password length and ensure email/member code are unique")
     return RedirectResponse("/members?message=Member+added+successfully",303)
+
+@router.get("/members/{member_id}/reset-password", response_class=HTMLResponse)
+def member_password_page(request: Request, member_id: int, db: Session = Depends(get_db)):
+    user = page_user(request, db); page_role(user, "admin", "librarian")
+    member = db.scalar(select(Member).options(joinedload(Member.user)).where(Member.id == member_id))
+    if not member:
+        raise HTTPException(404, "Member not found")
+    return templates.TemplateResponse(request=request, name="member_reset_password.html", context={
+        "request": request, "user": user, "member": member,
+    })
+
+@router.post("/members/{member_id}/reset-password")
+def member_password_reset(request: Request, member_id: int,
+                          new_password: str = Form(max_length=128),
+                          confirm_password: str = Form(max_length=128),
+                          db: Session = Depends(get_db)):
+    user = page_user(request, db); page_role(user, "admin", "librarian")
+    member = db.scalar(select(Member).options(joinedload(Member.user)).where(Member.id == member_id))
+    if not member:
+        raise HTTPException(404, "Member not found")
+    if new_password != confirm_password:
+        return RedirectResponse(f"/members/{member_id}/reset-password?error=The+new+password+and+confirmation+do+not+match.", 303)
+    try:
+        member.user.password_hash = hash_password(new_password)
+    except ValueError:
+        return RedirectResponse(f"/members/{member_id}/reset-password?error=Use+a+password+of+at+least+12+characters+and+no+more+than+72+UTF-8+bytes.", 303)
+    record_audit(db, user, "member.password_reset", "user", member.user_id)
+    db.commit()
+    return RedirectResponse(f"/members/{member_id}/reset-password?message=Password+updated.+Share+the+new+password+securely+and+ask+the+member+to+change+it+after+signing+in.", 303)
 
 @router.get("/circulation",response_class=HTMLResponse)
 def circulation_page(request:Request,db:Session=Depends(get_db)):
@@ -349,6 +400,82 @@ def renew_form(request:Request,loan_id:int,db:Session=Depends(get_db)):
     try:renew_loan(db,loan);db.commit()
     except RuleViolation as e:db.rollback();raise HTTPException(400,str(e))
     return RedirectResponse("/circulation?message=Loan+renewed+successfully",303)
+
+@router.get("/scan", response_class=HTMLResponse)
+def scan_page(request: Request, barcode: str = Query("", max_length=80), db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    if user.role != "member":
+        return RedirectResponse("/circulation", 303)
+    if not user.member:
+        raise HTTPException(403, "Active member account required")
+    code = barcode.strip()
+    if code:
+        return RedirectResponse(f"/copy/{quote(code, safe='')}", 303)
+    loans = db.scalars(select(Loan).options(joinedload(Loan.copy).joinedload(Copy.title)).where(
+        Loan.member_id == user.member.id, Loan.status == "active").order_by(Loan.due_date)).all()
+    return templates.TemplateResponse(request=request, name="scan.html", context={
+        "request": request, "user": user, "loans": loans, "today": date.today(),
+        "self_service_enabled": settings.self_service_enabled,
+    })
+
+@router.post("/self-service/borrow")
+def self_service_borrow(request: Request, barcode: str = Form(max_length=80),
+                        db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    if not settings.self_service_enabled:
+        raise HTTPException(403, "Self-service is turned off")
+    if user.role != "member" or not user.member:
+        raise HTTPException(403, "Active member account required")
+    code = barcode.strip()
+    if not code:
+        return _redirect_with_message("/scan", "error", "Enter the barcode printed on the copy.")
+    copy_url = f"/copy/{quote(code, safe='')}"
+    copy = db.scalar(select(Copy).where(Copy.barcode == code))
+    if not copy:
+        return _redirect_with_message("/scan", "error", "Copy not found. Check the barcode and try again.")
+    try:
+        loan = issue_copy(db, user.member, copy, user, source="self_service")
+        db.commit()
+    except RuleViolation as exc:
+        db.rollback()
+        return _redirect_with_message(copy_url, "error", str(exc))
+    except IntegrityError:
+        db.rollback()
+        return _redirect_with_message(copy_url, "error", "This copy changed while you were borrowing. Try again.")
+    return _redirect_with_message(copy_url, "message", f"Borrowed. Due back {loan.due_date}.")
+
+@router.post("/self-service/return")
+def self_service_return(request: Request, barcode: str = Form(max_length=80),
+                        condition: str = Form("ok"), db: Session = Depends(get_db)):
+    user = page_user(request, db)
+    if not settings.self_service_enabled:
+        raise HTTPException(403, "Self-service is turned off")
+    if user.role != "member" or not user.member:
+        raise HTTPException(403, "Active member account required")
+    code = barcode.strip()
+    if not code:
+        return _redirect_with_message("/scan", "error", "Enter the barcode printed on the copy.")
+    copy_url = f"/copy/{quote(code, safe='')}"
+    copy = db.scalar(select(Copy).where(Copy.barcode == code))
+    if not copy:
+        return _redirect_with_message("/scan", "error", "Copy not found. Check the barcode and try again.")
+    loan = db.scalar(select(Loan).where(Loan.copy_id == copy.id, Loan.status == "active"))
+    if not loan or loan.member_id != user.member.id:
+        return _redirect_with_message(copy_url, "error", "This copy is not on your account.")
+    if condition not in {"ok", "damaged"}:
+        condition = "ok"
+    try:
+        fine = return_loan(db, loan, user, condition=condition, source="self_service")
+        db.commit()
+    except RuleViolation as exc:
+        db.rollback()
+        return _redirect_with_message(copy_url, "error", str(exc))
+    message = "Returned. Thank you."
+    if condition == "damaged":
+        message = "Returned and flagged for staff inspection."
+    if fine:
+        message += f" A fine of ${fine.amount:.2f} was added."
+    return _redirect_with_message(copy_url, "message", message)
 
 @router.get("/fines",response_class=HTMLResponse)
 def fines_page(request:Request,db:Session=Depends(get_db)):

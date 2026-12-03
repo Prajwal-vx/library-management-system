@@ -6,6 +6,7 @@
     <title>Sign in · SMART LIBRARY</title>
     <meta name="description" content="SMART LIBRARY — Beyond Books. Beyond Boundaries. Sign in to discover books and manage your library account.">
     <meta name="theme-color" content="#792b43">
+    {% include "_display_prefs_head.html" %}
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,6 +28,8 @@
         <symbol id="login-space" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h3M15 13h1M8 17h8"/></symbol>
         <symbol id="login-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.3 1.7c-1.1 1.1-1.9 1.4-1.9 3"/><path d="M12 17h.01"/></symbol>
     </svg>
+
+    <div class="login-display-settings">{% include "_display_settings.html" %}</div>
 
     <div class="login-shell">
         <aside class="login-aside">
@@ -51,7 +54,7 @@
             <div class="login-card">
                 <p class="eyebrow login-eyebrow">WCBT STUDENT &amp; STAFF ACCESS</p>
                 <h1 class="login-heading" id="login-heading">Welcome back.</h1>
-                <p class="login-subtitle">Sign in to continue your library journey .</p>
+                <p class="login-subtitle">Sign in to continue your library journey.</p>
 
                 {% if success %}<div class="alert alert-success login-alert" role="status"><svg class="nav-icon" aria-hidden="true"><use href="#login-alert"/></svg><span>{{ success }}</span></div>{% endif %}
                 {% if error %}
@@ -59,6 +62,7 @@
                 {% endif %}
 
                 <form method="post" action="/login">
+                    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
                     <label class="form-label field-label" for="identifier">Student ID or email address</label>
                     <div class="field">
                         <svg class="nav-icon" aria-hidden="true"><use href="#login-user"/></svg>
@@ -72,17 +76,18 @@
                         <input id="password" class="form-control" type="password" name="password" placeholder="Enter your password" autocomplete="current-password" aria-describedby="password-hint" required>
                         <button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" title="Show password"><svg class="nav-icon" aria-hidden="true"><use href="#login-eye"/></svg></button>
                     </div>
-                    <p class="field-hint" id="password-hint">Passwords are case-sensitive.</p>
+                    <p class="field-hint" id="password-hint">Passwords are case-sensitive. <a href="/help#password-help">Forgot your password?</a></p>
 
                     <button class="btn btn-primary login-submit" type="submit" data-loading-text="Signing in…"><span>Sign in</span><svg class="nav-icon" aria-hidden="true"><use href="#login-arrow"/></svg></button>
                 </form>
 
-                <p class="login-note"><svg class="nav-icon" aria-hidden="true"><use href="#login-help"/></svg><span>Need access? Contact the WCBT library desk.</span></p>
+                <p class="login-note"><svg class="nav-icon" aria-hidden="true"><use href="#login-help"/></svg><span>Need access? <a href="/help">Get help signing in</a> or contact the WCBT library desk.</span></p>
                 <p class="login-privacy">For your privacy, sign out after using a shared device.</p>
             </div>
         </main>
     </div>
 
+    <script src="/static/preferences.js" defer></script>
     <script src="/static/app.js" defer></script>
 </body>
 </html>

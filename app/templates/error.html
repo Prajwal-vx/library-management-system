@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="The request could not be completed.">
     <meta name="theme-color" content="#792b43">
+    {% include "_display_prefs_head.html" %}
     <title>{{ status_code }} · WCBT Library</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,5 +22,6 @@
         <p class="text-secondary">{{ message }}</p>
         <a class="btn btn-primary mt-3" href="/login" title="Return to sign in"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/></svg>Return to sign in</a>
     </main>
+    <script src="/static/preferences.js" defer></script>
 </body>
 </html>

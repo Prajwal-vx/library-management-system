@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="The page you requested could not be found.">
     <meta name="theme-color" content="#792b43">
+    {% include "_display_prefs_head.html" %}
     <title>Page not found · WCBT Library</title>
     <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,5 +22,6 @@
         <p class="text-secondary">The link may be out of date, or the page may have moved.</p>
         <a class="btn btn-primary mt-3" href="/" title="Go to home"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-9h6v9"/></svg>Return home</a>
     </main>
+    <script src="/static/preferences.js" defer></script>
 </body>
 </html>
